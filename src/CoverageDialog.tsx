@@ -244,7 +244,6 @@ function compare(points: Point[], outlet: string) {
   if (!pairs.length) return null
   const same = pairs.filter(({ p, j }) => p.col === j.col)
   const dir = same.filter(({ p, j }) => Math.sign(p.score) === Math.sign(j.score)).length
-  const bias = same.length ? same.reduce((a, { p, j }) => a + (p.score - j.score), 0) / same.length : 0
   // 分布相似度:把(政黨欄,分數)當格子,比較兩邊各格子的點數,取重疊比例
   const cell = (x: Point) => `${x.col}|${x.score}`
   const hm = new Map<string, number>()
@@ -255,7 +254,7 @@ function compare(points: Point[], outlet: string) {
   }
   let overlap = 0
   for (const [k, v] of hm) overlap += Math.min(v, hj.get(k) ?? 0)
-  return { n: pairs.length, overlap: overlap / pairs.length, dir: dir / pairs.length, bias }
+  return { n: pairs.length, overlap: overlap / pairs.length, dir: dir / pairs.length }
 }
 
 /** 各媒體標題語氣統計與和事實分析的相似度 */
@@ -314,16 +313,16 @@ function ToneTable() {
     return { background: `color-mix(in srgb, #e8590c ${Math.round(25 + t * 55)}%, transparent)`, fontWeight: 700 }
   }
   /** 判斷標籤:可重複;有任一標籤就不再顯示「對誰較負面」或「看不出明顯差異」 */
-  const topTwo = (vals: number[]) => {
+  const topThree = (vals: number[]) => {
     const v = [...vals].sort((a, b) => b - a)
-    return v.length ? v[Math.min(1, v.length - 1)] : Infinity
+    return v.length ? v[Math.min(2, v.length - 1)] : Infinity
   }
   const withC = rows.filter((r) => r.c && r.c.n >= MIN_N)
-  const simTop = topTwo(withC.map((r) => r.c!.overlap))
-  const dirTop = topTwo(withC.map((r) => r.c!.dir))
+  const simTop = topThree(withC.map((r) => r.c!.overlap))
+  const dirTop = topThree(withC.map((r) => r.c!.dir))
   const tagsOf = (r: (typeof rows)[number]) => {
     const t: string[] = []
-    if (r.verdict === '看不出明顯差異' && r.c && r.c.n >= MIN_N && r.c.dir >= 0.53) t.push('敘事中立')
+    if (r.verdict === '看不出明顯差異' && r.c && r.c.n >= MIN_N && r.c.dir >= dirLow) t.push('敘事中立')
     if (r.c && r.c.n >= MIN_N && r.c.overlap >= simTop && r.c.dir >= dirTop) t.push('與事實相符度高')
     if (usable(r.di) && usable(r.ki) && r.di.avg < 0.7 && r.ki.avg < 0.7) t.push('情緒用詞較少')
     return t
@@ -331,9 +330,18 @@ function ToneTable() {
   const gaps = rows.map((r) => (usable(r.d) && usable(r.k) ? { a: r.k.avg - r.d.avg, i: r.ki.avg - r.di.avg } : null))
   const maxA = Math.max(0.0001, ...gaps.map((x) => (x ? Math.abs(x.a) : 0)))
   const maxI = Math.max(0.0001, ...gaps.map((x) => (x ? Math.abs(x.i) : 0)))
-  /** 一致性較好的數值上綠色:門檻以上才上色,從門檻到表內最高值逐步加深;則數少於 MIN_N 的不上色 */
-  const simMax = Math.max(0.7, ...rows.filter((r) => r.c && r.c.n >= MIN_N).map((r) => r.c!.overlap))
-  const dirMax = Math.max(0.53, ...rows.filter((r) => r.c && r.c.n >= MIN_N).map((r) => r.c!.dir))
+  /** 一致性較好的數值上綠色:全表(則數足夠的媒體)最高的二分之一才上色,從中位數到最高值逐步加深;則數少於 MIN_N 的不上色 */
+  const median = (xs: number[]) => {
+    const v = [...xs].sort((a, b) => a - b)
+    if (!v.length) return 0
+    const m = v.length / 2
+    return v.length % 2 ? v[Math.floor(m)] : (v[m - 1] + v[m]) / 2
+  }
+  const pool = rows.filter((r) => r.c && r.c.n >= MIN_N)
+  const simLow = median(pool.map((r) => r.c!.overlap))
+  const dirLow = median(pool.map((r) => r.c!.dir))
+  const simMax = Math.max(simLow, ...pool.map((r) => r.c!.overlap))
+  const dirMax = Math.max(dirLow, ...pool.map((r) => r.c!.dir))
   const good = (v: number, n: number, low: number, top: number): CSSProperties => {
     if (n < MIN_N) return { color: 'var(--muted)' }
     if (v < low) return {}
@@ -355,8 +363,7 @@ function ToneTable() {
               <th colSpan={3} title="標題用字激烈程度平均,0 到 3">用字激烈度</th>
               <th rowSpan={2} title="把(政黨欄,分數)當格子,比較該媒體與事實分析在各格的點數重疊比例,100% 為完全相同">分布相似度</th>
               <th rowSpan={2} title="與事實分析在同一政黨欄的事件中,方向一致的比例:事實有正負時,標題的正負要相同;事實為 0 分時不應有方向,標題也要是 0 分才算一致。">方向一致</th>
-              <th rowSpan={2} title="同一政黨欄內,媒體分數減事實分析分數的平均;正值代表比事實更正面">平均偏差</th>
-              <th rowSpan={2} title="敘事中立:兩黨事件平均看不出明顯差異,且方向一致有上色(53% 以上);與事實相符度高:分布相似度與方向一致都在前兩名;情緒用詞較少:兩黨用字激烈度都低於 0.7。三種可同時出現;有任一種就不再顯示對誰較負面或看不出差異。">判斷</th>
+              <th rowSpan={2}>判斷</th>
             </tr>
             <tr>
               <th>民進黨</th><th>國民黨</th><th title="國民黨減民進黨;負值代表對國民黨更負面">落差</th>
@@ -375,9 +382,8 @@ function ToneTable() {
                   <td style={orangeCell(r.di)}>{g(r.di)}</td>
                   <td style={orangeCell(r.ki)}>{g(r.ki)}</td>
                   <td style={gp ? purple(gp.i, maxI) : { color: 'var(--muted)' }}>{gp ? sgn(gp.i) : '—'}</td>
-                  <td style={r.c ? good(r.c.overlap, r.c.n, 0.7, simMax) : undefined}>{r.c ? `${pct(r.c.overlap)}(${r.c.n})` : '—'}</td>
-                  <td style={r.c ? good(r.c.dir, r.c.n, 0.53, dirMax) : undefined}>{r.c ? pct(r.c.dir) : '—'}</td>
-                  <td>{r.c ? sgn(r.c.bias) : '—'}</td>
+                  <td style={r.c ? good(r.c.overlap, r.c.n, simLow, simMax) : undefined}>{r.c ? `${pct(r.c.overlap)}(${r.c.n})` : '—'}</td>
+                  <td style={r.c ? good(r.c.dir, r.c.n, dirLow, dirMax) : undefined}>{r.c ? pct(r.c.dir) : '—'}</td>
                   <td>
                     {(() => {
                       const t = tagsOf(r)
@@ -396,8 +402,8 @@ function ToneTable() {
         <span className="cov-key" style={{ background: 'color-mix(in srgb, #7048e8 60%, transparent)' }} />兩黨落差大(越深落差越大,落差為國民黨減民進黨)
         <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 15%, transparent)' }} />
         <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 45%, transparent)' }} />
-        <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 70%, transparent)' }} />與事實分析較一致(綠色):分布相似度 70% 以上、方向一致 53% 以上才上色,數值越高顏色越深
-        <span className="cov-key cov-key-muted" />灰字:該格少於 {MIN_N} 則,不參與強調。判斷欄的標籤:敘事中立(兩黨事件平均看不出明顯差異且方向一致有上色)、與事實相符度高(分布相似度與方向一致皆為前兩名)、情緒用詞較少(兩黨用字激烈度都低於 0.7),可同時出現。要看雙重標準:同一家媒體,兩黨的紅格、橘格是否只集中在其中一黨。
+        <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 70%, transparent)' }} />與事實分析較一致(綠色):分布相似度、方向一致各自為全表最高二分之一,數值越高顏色越深
+        <span className="cov-key cov-key-muted" />灰字:該格少於 {MIN_N} 則,不參與強調。
       </p>
     </div>
   )
