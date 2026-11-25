@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import type { CSSProperties } from 'react'
 import {
   COLUMNS, CORE_OUTLETS, EVENTS, JUDGE, OTHER_OUTLETS, OUTLETS, PILOT_QUERY_DATE, REPORTS,
 } from './data/coverage'
@@ -281,41 +282,129 @@ function ToneTable() {
     }
     return { o, n: rs.length, d, k, di: inten('民進黨'), ki: inten('國民黨'), verdict, c: compare(points, o) }
   }).filter((r) => r.n > 0)
+  const MIN_N = 5
   const f = (x: { n: number; avg: number }) => (x.n ? `${x.avg > 0 ? '+' : ''}${x.avg.toFixed(2)}(${x.n})` : '—')
-  const g = (x: { n: number; avg: number }) => (x.n ? x.avg.toFixed(2) : '—')
+  const g = (x: { n: number; avg: number }) => (x.n ? `${x.avg.toFixed(2)}(${x.n})` : '—')
   const pct = (x: number) => `${Math.round(x * 100)}%`
+  const sgn = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(2)}`
+  const usable = (x: { n: number }) => x.n >= MIN_N
+  const quantile = (xs: number[], p: number) => {
+    const v = [...xs].sort((a, b) => a - b)
+    if (!v.length) return 0
+    const i = (v.length - 1) * p
+    return v[Math.floor(i)] + (v[Math.ceil(i)] - v[Math.floor(i)]) * (i - Math.floor(i))
+  }
+  /** 只強調「特別」的格子:事件平均最低四分之一標紅,用字激烈度最高四分之一標橘;越極端顏色越深 */
+  const avgVals = rows.flatMap((r) => [r.d, r.k]).filter(usable).map((x) => x.avg)
+  const intVals = rows.flatMap((r) => [r.di, r.ki]).filter(usable).map((x) => x.avg)
+  const lowQ = quantile(avgVals, 0.25)
+  const lowMin = Math.min(...avgVals)
+  const highQ = quantile(intVals, 0.75)
+  const highMax = Math.max(...intVals)
+  const redCell = (x: { n: number; avg: number }): CSSProperties => {
+    if (!usable(x)) return { color: 'var(--muted)' }
+    if (x.avg > lowQ) return {}
+    const t = lowQ === lowMin ? 1 : (lowQ - x.avg) / (lowQ - lowMin)
+    return { background: `color-mix(in srgb, #e03131 ${Math.round(25 + t * 55)}%, transparent)`, fontWeight: 700 }
+  }
+  const orangeCell = (x: { n: number; avg: number }): CSSProperties => {
+    if (!usable(x)) return { color: 'var(--muted)' }
+    if (x.avg < highQ) return {}
+    const t = highMax === highQ ? 1 : (x.avg - highQ) / (highMax - highQ)
+    return { background: `color-mix(in srgb, #e8590c ${Math.round(25 + t * 55)}%, transparent)`, fontWeight: 700 }
+  }
+  /** 判斷標籤:可重複;有任一標籤就不再顯示「對誰較負面」或「看不出明顯差異」 */
+  const topTwo = (vals: number[]) => {
+    const v = [...vals].sort((a, b) => b - a)
+    return v.length ? v[Math.min(1, v.length - 1)] : Infinity
+  }
+  const withC = rows.filter((r) => r.c && r.c.n >= MIN_N)
+  const simTop = topTwo(withC.map((r) => r.c!.overlap))
+  const dirTop = topTwo(withC.map((r) => r.c!.dir))
+  const tagsOf = (r: (typeof rows)[number]) => {
+    const t: string[] = []
+    if (r.verdict === '看不出明顯差異' && r.c && r.c.n >= MIN_N && r.c.dir >= 0.53) t.push('敘事中立')
+    if (r.c && r.c.n >= MIN_N && r.c.overlap >= simTop && r.c.dir >= dirTop) t.push('與事實相符度高')
+    if (usable(r.di) && usable(r.ki) && r.di.avg < 0.7 && r.ki.avg < 0.7) t.push('情緒用詞較少')
+    return t
+  }
+  const gaps = rows.map((r) => (usable(r.d) && usable(r.k) ? { a: r.k.avg - r.d.avg, i: r.ki.avg - r.di.avg } : null))
+  const maxA = Math.max(0.0001, ...gaps.map((x) => (x ? Math.abs(x.a) : 0)))
+  const maxI = Math.max(0.0001, ...gaps.map((x) => (x ? Math.abs(x.i) : 0)))
+  /** 一致性較好的數值上綠色:門檻以上才上色,從門檻到表內最高值逐步加深;則數少於 MIN_N 的不上色 */
+  const simMax = Math.max(0.7, ...rows.filter((r) => r.c && r.c.n >= MIN_N).map((r) => r.c!.overlap))
+  const dirMax = Math.max(0.53, ...rows.filter((r) => r.c && r.c.n >= MIN_N).map((r) => r.c!.dir))
+  const good = (v: number, n: number, low: number, top: number): CSSProperties => {
+    if (n < MIN_N) return { color: 'var(--muted)' }
+    if (v < low) return {}
+    const t = top <= low ? 1 : (v - low) / (top - low)
+    return { background: `color-mix(in srgb, #2f9e44 ${Math.round(15 + t * 55)}%, transparent)` }
+  }
+  const purple = (v: number, max: number): CSSProperties => ({
+    background: `color-mix(in srgb, #7048e8 ${Math.round((Math.abs(v) / max) * 70)}%, transparent)`,
+    fontWeight: Math.abs(v) / max > 0.5 ? 700 : 400,
+  })
   return (
-    <div className="cov-scroll">
-      <table className="cov-table">
-        <thead>
-          <tr>
-            <th>媒體</th><th>則數</th><th>民進黨事件平均</th><th>國民黨事件平均</th>
-            <th title="該媒體在民進黨欄的標題用字激烈程度平均,0 到 3">民進黨用字激烈度</th>
-            <th title="該媒體在國民黨欄的標題用字激烈程度平均,0 到 3">國民黨用字激烈度</th>
-            <th title="把(政黨欄,分數)當格子,比較該媒體與事實分析在各格的點數重疊比例,100% 為完全相同">分布相似度</th>
-            <th title="與事實分析在同一政黨欄的事件中,方向一致的比例:事實有正負時,標題的正負要相同;事實為 0 分時不應有方向,標題也要是 0 分才算一致。">方向一致</th>
-            <th title="同一政黨欄內,媒體分數減事實分析分數的平均;正值代表比事實更正面">平均偏差</th>
-            <th>判斷</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.o}>
-              <td>{r.o}</td><td>{r.n}</td><td>{f(r.d)}</td><td>{f(r.k)}</td><td>{g(r.di)}</td><td>{g(r.ki)}</td>
-              <td>{r.c ? `${pct(r.c.overlap)}(${r.c.n})` : '—'}</td>
-              <td>{r.c ? pct(r.c.dir) : '—'}</td>
-              <td>{r.c ? `${r.c.bias > 0 ? '+' : ''}${r.c.bias.toFixed(2)}` : '—'}</td>
-              <td>{r.verdict}</td>
+    <div>
+      <div className="cov-scroll">
+        <table className="cov-table cov-itable">
+          <thead>
+            <tr>
+              <th rowSpan={2}>媒體</th><th rowSpan={2}>則數</th>
+              <th colSpan={3} title="標題帶給政黨欄的印象分平均,負值越大越負面">事件平均(標題印象分)</th>
+              <th colSpan={3} title="標題用字激烈程度平均,0 到 3">用字激烈度</th>
+              <th rowSpan={2} title="把(政黨欄,分數)當格子,比較該媒體與事實分析在各格的點數重疊比例,100% 為完全相同">分布相似度</th>
+              <th rowSpan={2} title="與事實分析在同一政黨欄的事件中,方向一致的比例:事實有正負時,標題的正負要相同;事實為 0 分時不應有方向,標題也要是 0 分才算一致。">方向一致</th>
+              <th rowSpan={2} title="同一政黨欄內,媒體分數減事實分析分數的平均;正值代表比事實更正面">平均偏差</th>
+              <th rowSpan={2} title="敘事中立:兩黨事件平均看不出明顯差異,且方向一致有上色(53% 以上);與事實相符度高:分布相似度與方向一致都在前兩名;情緒用詞較少:兩黨用字激烈度都低於 0.7。三種可同時出現;有任一種就不再顯示對誰較負面或看不出差異。">判斷</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+            <tr>
+              <th>民進黨</th><th>國民黨</th><th title="國民黨減民進黨;負值代表對國民黨更負面">落差</th>
+              <th>民進黨</th><th>國民黨</th><th title="國民黨減民進黨;正值代表對國民黨用字更激烈">落差</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => {
+              const gp = gaps[i]
+              return (
+                <tr key={r.o}>
+                  <td>{r.o}</td><td>{r.n}</td>
+                  <td style={redCell(r.d)}>{f(r.d)}</td>
+                  <td style={redCell(r.k)}>{f(r.k)}</td>
+                  <td style={gp ? purple(gp.a, maxA) : { color: 'var(--muted)' }}>{gp ? sgn(gp.a) : '—'}</td>
+                  <td style={orangeCell(r.di)}>{g(r.di)}</td>
+                  <td style={orangeCell(r.ki)}>{g(r.ki)}</td>
+                  <td style={gp ? purple(gp.i, maxI) : { color: 'var(--muted)' }}>{gp ? sgn(gp.i) : '—'}</td>
+                  <td style={r.c ? good(r.c.overlap, r.c.n, 0.7, simMax) : undefined}>{r.c ? `${pct(r.c.overlap)}(${r.c.n})` : '—'}</td>
+                  <td style={r.c ? good(r.c.dir, r.c.n, 0.53, dirMax) : undefined}>{r.c ? pct(r.c.dir) : '—'}</td>
+                  <td>{r.c ? sgn(r.c.bias) : '—'}</td>
+                  <td>
+                    {(() => {
+                      const t = tagsOf(r)
+                      return t.length ? t.map((x) => <span key={x} className="cov-chip cov-chip-good">{x}</span>) : r.verdict
+                    })()}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="cov-sub cov-legend-note">
+        <span className="cov-key" style={{ background: 'color-mix(in srgb, #e03131 60%, transparent)' }} />事件平均特別低(全表最低四分之一)
+        <span className="cov-key" style={{ background: 'color-mix(in srgb, #e8590c 60%, transparent)' }} />用字特別激烈(全表最高四分之一)
+        <span className="cov-key" style={{ background: 'color-mix(in srgb, #7048e8 60%, transparent)' }} />兩黨落差大(越深落差越大,落差為國民黨減民進黨)
+        <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 15%, transparent)' }} />
+        <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 45%, transparent)' }} />
+        <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 70%, transparent)' }} />與事實分析較一致(綠色):分布相似度 70% 以上、方向一致 53% 以上才上色,數值越高顏色越深
+        <span className="cov-key cov-key-muted" />灰字:該格少於 {MIN_N} 則,不參與強調。判斷欄的標籤:敘事中立(兩黨事件平均看不出明顯差異且方向一致有上色)、與事實相符度高(分布相似度與方向一致皆為前兩名)、情緒用詞較少(兩黨用字激烈度都低於 0.7),可同時出現。要看雙重標準:同一家媒體,兩黨的紅格、橘格是否只集中在其中一黨。
+      </p>
     </div>
   )
 }
 
-
 /** 各政黨欄的標題用字激烈程度:灰條是全體平均,每個點是一則報導的分數(不看正負、不看事實分析) */
+const ICOLS = COLUMNS.filter((c) => c !== '其他黨')
 const IH = 310
 const IM = { l: 44, r: 16, t: 14, b: 42 }
 const I_LEVELS = [3, 2, 1, 0]
@@ -340,13 +429,13 @@ function IntensityChart() {
     () =>
       REPORTS.map((r) => {
         const it = intensityOf(r.title)
-        return { r, score: it.score, words: it.words, col: COLUMNS.indexOf(r.column as never) }
+        return { r, score: it.score, words: it.words, col: ICOLS.indexOf(r.column as never) }
       }).filter((x) => x.col >= 0),
     [],
   )
   /** 底下的分數與灰條跟著目前顯示的媒體變:平常是全體,滑鼠移到或點選某家就變成該家 */
   const colAvg = useMemo(
-    () => COLUMNS.map((_, i) => {
+    () => ICOLS.map((_, i) => {
       const xs = rows.filter((x) => x.col === i && (!active || x.r.outlet === active))
       return {
         n: xs.length,
@@ -357,7 +446,7 @@ function IntensityChart() {
     [rows, active],
   )
 
-  const cw = (W - IM.l - IM.r) / COLUMNS.length
+  const cw = (W - IM.l - IM.r) / ICOLS.length
   const ch = (IH - IM.t - IM.b) / 3
   const y = (v: number) => IM.t + (3 - v) * ch
   const lane = (o: string) => 0.1 + (0.8 * OUTLETS.indexOf(o)) / (OUTLETS.length - 1)
@@ -414,7 +503,7 @@ function IntensityChart() {
               <text x={IM.l - 6} y={y(v) + 4} textAnchor="end" className="cov-tick">{I_NAMES[v]}</text>
             </g>
           ))}
-          {COLUMNS.map((c, i) => (
+          {ICOLS.map((c, i) => (
             <g key={c}>
               {i > 0 && <line x1={IM.l + cw * i} x2={IM.l + cw * i} y1={IM.t} y2={IH - IM.b} className="cov-grid" />}
               <rect x={IM.l + cw * i + 6} y={y(colAvg[i].avg)} width={cw - 12} height={Math.max(0, y(0) - y(colAvg[i].avg))} className="cov-bar" />
@@ -475,7 +564,7 @@ function IntensityChart() {
               {picked.r.outlet}:<a href={picked.r.url} target="_blank" rel="noreferrer">{picked.r.title}</a>
             </p>
             <p>
-              標題用字激烈度:<strong>{picked.score}</strong>({I_NAMES[picked.score]});命中字眼:{picked.words.join('、') || '無'}。畫在「{COLUMNS[picked.col]}」欄。
+              標題用字激烈度:<strong>{picked.score}</strong>({I_NAMES[picked.score]});命中字眼:{picked.words.join('、') || '無'}。畫在「{ICOLS[picked.col]}」欄。
             </p>
           </>
         ) : (
@@ -505,7 +594,7 @@ function IntensityChart() {
                 {tableRows.map((x) => (
                   <tr key={x.r.url}>
                     <td>{x.score}</td>
-                    <td>{COLUMNS[x.col]}</td>
+                    <td>{ICOLS[x.col]}</td>
                     <td>{x.r.outlet}</td>
                     <td><a href={x.r.url} target="_blank" rel="noreferrer">{x.r.title}</a></td>
                     <td>{x.words.join('、') || '—'}</td>
@@ -530,7 +619,7 @@ function IntensityTable() {
     xs.length ? { n: xs.length, avg: xs.reduce((a, x) => a + x.score, 0) / xs.length, mid: xs.filter((x) => x.score >= 2).length / xs.length } : null
   const outlets = OUTLETS.filter((o) => rows.some((x) => x.r.outlet === o))
   /** 兩種數值各用自己的色相,並以實際最小到最大拉開色階(最深約 80%) */
-  const all = outlets.flatMap((o) => COLUMNS.map((c) => cell(rows.filter((x) => x.r.outlet === o && x.r.column === c)))).filter((c): c is NonNullable<ReturnType<typeof cell>> => !!c)
+  const all = outlets.flatMap((o) => ICOLS.map((c) => cell(rows.filter((x) => x.r.outlet === o && x.r.column === c)))).filter((c): c is NonNullable<ReturnType<typeof cell>> => !!c)
   const range = (f: (c: NonNullable<ReturnType<typeof cell>>) => number) => {
     const v = all.map(f)
     return { lo: Math.min(...v), hi: Math.max(...v) }
@@ -553,7 +642,7 @@ function IntensityTable() {
   const line = (label: string, xs: typeof rows) => (
     <tr key={label}>
       <td>{label}</td>
-      {COLUMNS.map((c) => <Fragment key={c}>{show(cell(xs.filter((x) => x.r.column === c)))}</Fragment>)}
+      {ICOLS.map((c) => <Fragment key={c}>{show(cell(xs.filter((x) => x.r.column === c)))}</Fragment>)}
     </tr>
   )
   return (
@@ -562,10 +651,10 @@ function IntensityTable() {
         <thead>
           <tr>
             <th rowSpan={2}>媒體</th>
-            {COLUMNS.map((c) => <th key={c} colSpan={3}>{c}</th>)}
+            {ICOLS.map((c) => <th key={c} colSpan={3}>{c}</th>)}
           </tr>
           <tr>
-            {COLUMNS.map((c) => (
+            {ICOLS.map((c) => (
               <Fragment key={c}>
                 <th title="該媒體在這個政黨欄的標題用字激烈度平均,0 到 3">平均情緒值</th>
                 <th title="用字激烈度 2 分(中度)以上的報導占該格全部報導的比例">中度以上</th>
@@ -586,23 +675,18 @@ function IntensityTable() {
 const EVENT_DATES = EVENTS.map((e) => e.date).sort()
 const EVENT_SPAN = `${EVENT_DATES[0].slice(0, 4)} 至 ${EVENT_DATES[EVENT_DATES.length - 1].slice(0, 4)} 年`
 
-export function CoverageDialog({ onClose }: { onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null)
+export function CoveragePage() {
   useEffect(() => {
-    ref.current?.showModal()
+    document.title = '媒體立場分析'
   }, [])
 
   return (
-    <dialog
-      ref={ref}
-      className="dialog cov-dialog"
-      onClose={onClose}
-      onClick={(e) => e.target === ref.current && ref.current?.close()}
-    >
-      <div className="dialog-head">
-        <h2>媒體立場分析</h2>
-        <button type="button" onClick={() => ref.current?.close()} aria-label="關閉">×</button>
-      </div>
+    <main className="cov-page">
+      <nav className="cov-nav" aria-label="頁面導覽">
+        <a href="map.html">← 回到全台候選人地圖</a>
+        <a href="./">找到契合您的候選人</a>
+      </nav>
+      <h1>媒體立場分析</h1>
 
       <p className="cov-note">
         <strong>查核團隊的判斷,非事實認定。</strong>
@@ -614,14 +698,6 @@ export function CoverageDialog({ onClose }: { onClose: () => void }) {
         下面把 {EVENTS.length} 個事件、{REPORTS.length} 則報導畫成圖,看各家標題留給人的印象。
         採用的新聞:事件發生於 <strong className="cov-hl">{EVENT_SPAN}</strong>,查詢日期 {PILOT_QUERY_DATE}。
       </p>
-
-      <section>
-        <h3>各家報導的印象 × 事件所屬政黨</h3>
-        <p className="cov-sub">
-          一點是一家媒體對一個事件的報導(同家多則合併為一點)。星形是查核團隊只看事實的判斷。點選下方名稱只看該家,按「全部」恢復。
-        </p>
-        <Scatter />
-      </section>
 
       <section>
         <h3>各政黨相關新聞的用字激烈程度</h3>
@@ -640,9 +716,17 @@ export function CoverageDialog({ onClose }: { onClose: () => void }) {
       </section>
 
       <section>
-        <h3>各家平均語氣與和事實分析的相似度</h3>
+        <h3>各家報導的印象 × 事件所屬政黨</h3>
         <p className="cov-sub">
-          平均為標題分數的平均,括號為則數。相似度只比較該媒體有報導的事件;滑鼠移到欄名看算法。只描述這批資料,不代表媒體整體立場。
+          一點是一家媒體對一個事件的報導(同家多則合併為一點)。星形是查核團隊只看事實的判斷。點選下方名稱只看該家,按「全部」恢復。
+        </p>
+        <Scatter />
+      </section>
+
+      <section>
+        <h3>總表:各家媒體對兩個陣營的標準是否一致</h3>
+        <p className="cov-sub">
+          對照同一家媒體在民進黨欄與國民黨欄的表現。事件平均是標題印象分的平均(括號為則數),用字激烈度是標題字眼的激烈程度平均(0 到 3);落差是國民黨減民進黨。只描述這批資料,不代表媒體整體立場。
         </p>
         <ToneTable />
       </section>
@@ -673,6 +757,6 @@ export function CoverageDialog({ onClose }: { onClose: () => void }) {
           <li>評分只依標題,沒有逐篇讀內文。事件取自本站已收錄的紀事,已排除提名、登記、個人經歷介紹等非事件性紀事。</li>
         </ul>
       </details>
-    </dialog>
+    </main>
   )
 }

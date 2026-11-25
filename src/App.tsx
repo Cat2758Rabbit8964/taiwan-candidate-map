@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { geoArea, geoCentroid, geoDistance, geoMercator, geoPath } from 'd3-geo'
 import { feature } from 'topojson-client'
 import type { Topology } from 'topojson-specification'
@@ -9,7 +9,6 @@ import type { County } from './data/candidates'
 import { PARTIES } from './data/parties'
 import { CandidateDialog } from './CandidateDialog'
 import { BillZone } from './BillZone'
-import { CoverageDialog } from './CoverageDialog'
 import './App.css'
 
 type CountyFeature = Feature<Geometry, { COUNTYNAME: string }>
@@ -43,8 +42,10 @@ function fillFor(county: County | undefined) {
 
 export default function App() {
   const [selected, setSelected] = useState<County | null>(null)
-  // 網址帶 ?why-news 時直接開啟「媒體立場分析」(供外部站台直達連結)
-  const [showCoverage, setShowCoverage] = useState(() => new URLSearchParams(window.location.search).has('why-news'))
+  // 舊的直達連結 ?why-news 轉到獨立的「媒體立場分析」頁面
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('why-news')) window.location.replace('media.html')
+  }, [])
 
   const { main, insets } = useMemo(() => {
     const topo = countiesTopo as unknown as Topology
@@ -118,7 +119,7 @@ export default function App() {
           </li>
         ))}
       </ul>
-      <button type="button" className="why-news" onClick={() => setShowCoverage(true)}>媒體立場分析</button>
+      <a className="why-news" href="media.html">媒體立場分析</a>
       </div>
 
       <BillZone />
@@ -143,7 +144,6 @@ export default function App() {
         <p>最後更新:{DATA_UPDATED}</p>
       </footer>
 
-      {showCoverage && <CoverageDialog onClose={() => setShowCoverage(false)} />}
       {selected && <CandidateDialog county={selected} onClose={() => setSelected(null)} />}
     </main>
   )

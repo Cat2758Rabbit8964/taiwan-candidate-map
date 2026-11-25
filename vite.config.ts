@@ -7,6 +7,6 @@ export default defineConfig({
   plugins: [react()],
   build: {
     // 首頁是推薦問卷(index.html),地圖在 map.html
-    rollupOptions: { input: { index: 'index.html', map: 'map.html' } },
+    rollupOptions: { input: { index: 'index.html', map: 'map.html', media: 'media.html' } },
   },
 })

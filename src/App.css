@@ -86,10 +86,13 @@ section h4 { margin: 16px 0 6px; font-size: .95rem; }
 .bill-links a { color: var(--focus); }
 
 .map-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
-.why-news { margin-left: auto; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); cursor: pointer; font-size: .9rem; }
+.why-news { margin-left: auto; text-decoration: none; display: inline-block; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); cursor: pointer; font-size: .9rem; }
 .why-news:focus-visible, .cov-leg:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.cov-dialog { width: min(1240px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
-.cov-dialog h3 { margin: 18px 0 6px; font-size: 1rem; }
+.cov-page { max-width: 1240px; margin: 0 auto; padding: 16px 16px 48px; }
+.cov-page h1 { margin: 8px 0 12px; font-size: 1.5rem; }
+.cov-nav { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: .9rem; }
+.cov-nav a { color: var(--focus); }
+.cov-page h3 { margin: 18px 0 6px; font-size: 1rem; }
 .cov-note { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: .88rem; }
 .cov-sub { color: var(--muted); font-size: .85rem; margin: 2px 0 6px; }
 .cov-spread { display: inline-flex; gap: 6px; align-items: center; font-size: .85rem; margin-bottom: 4px; }
@@ -117,10 +120,10 @@ section h4 { margin: 16px 0 6px; font-size: .95rem; }
 .cov-all { font-weight: 600; }
 
 .cov-lead { margin: 0 0 14px; font-size: .92rem; line-height: 1.6; }
-.cov-dialog section { margin: 0 0 22px; }
-.cov-dialog details { margin: 0 0 8px; border-top: 1px solid var(--line); padding: 8px 0; }
-.cov-dialog summary { cursor: pointer; font-weight: 600; font-size: .95rem; }
-.cov-dialog details ul { margin: 8px 0 0; padding-left: 1.2em; font-size: .88rem; line-height: 1.6; }
+.cov-page section { margin: 0 0 22px; }
+.cov-page details { margin: 0 0 8px; border-top: 1px solid var(--line); padding: 8px 0; }
+.cov-page summary { cursor: pointer; font-weight: 600; font-size: .95rem; }
+.cov-page details ul { margin: 8px 0 0; padding-left: 1.2em; font-size: .88rem; line-height: 1.6; }
 .cov-scroll { overflow-x: auto; }
 .cov-scroll .cov-table th { white-space: nowrap; }
 
@@ -138,3 +141,7 @@ section h4 { margin: 16px 0 6px; font-size: .95rem; }
 
 .cov-table th, .cov-table td { white-space: nowrap; }
 .cov-colname { font-weight: 600; fill: var(--fg); }
+.cov-key { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin: 0 4px 0 12px; vertical-align: -2px; border: 1px solid var(--line); }
+.cov-key-muted { background: transparent; }
+.cov-legend-note { line-height: 1.9; }
+.cov-chip-good { background: color-mix(in srgb, #2f9e44 18%, transparent); border-color: color-mix(in srgb, #2f9e44 50%, var(--line)); }
