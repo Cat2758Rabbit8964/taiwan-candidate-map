@@ -145,3 +145,8 @@ section h4 { margin: 16px 0 6px; font-size: .95rem; }
 .cov-key-muted { background: transparent; }
 .cov-legend-note { line-height: 1.9; }
 .cov-chip-good { background: color-mix(in srgb, #2f9e44 18%, transparent); border-color: color-mix(in srgb, #2f9e44 50%, var(--line)); }
+.page-wide { max-width: 1240px; }
+.maps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 16px; }
+.maps figure { margin: 0; }
+.maps figcaption { text-align: center; font-weight: 700; font-size: 1.05rem; margin-bottom: 4px; }
+.map-note { color: var(--muted); font-size: .85rem; margin: 8px 0 0; }

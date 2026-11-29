@@ -197,7 +197,8 @@ function Profile({ county, candidate, onBack }: { county: County; candidate: Can
   )
 }
 
-export function CandidateDialog({ county, onClose }: { county: County; onClose: () => void }) {
+/** elected 有值時(從選舉結果版圖點入)只列出當選人 */
+export function CandidateDialog({ county, elected, onClose }: { county: County; elected?: string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [picked, setPicked] = useState<Candidate | null>(null)
 
@@ -205,7 +206,7 @@ export function CandidateDialog({ county, onClose }: { county: County; onClose: 
     ref.current?.showModal()
   }, [])
 
-  const candidates = sortCandidates(county.candidates)
+  const candidates = sortCandidates(county.candidates).filter((c) => !elected || c.name === elected)
 
   return (
     <dialog
@@ -215,14 +216,14 @@ export function CandidateDialog({ county, onClose }: { county: County; onClose: 
       onClick={(e) => e.target === ref.current && ref.current?.close()}
     >
       <div className="dialog-head">
-        <h2>{county.name}長候選人</h2>
+        <h2>{county.name}長{elected ? '當選人' : '候選人'}</h2>
         <button type="button" onClick={() => ref.current?.close()} aria-label="關閉">×</button>
       </div>
       {picked ? (
         <Profile county={county} candidate={picked} onBack={() => setPicked(null)} />
       ) : (
         <>
-          <p className="dialog-sub">共 {candidates.length} 人,點選姓名查看紀事</p>
+          <p className="dialog-sub">{elected ? '12/25 上任,點選姓名查看紀事' : `共 ${candidates.length} 人,點選姓名查看紀事`}</p>
           <ul className="candidates">
             {candidates.map((c) => (
               <li key={c.name}>
@@ -230,6 +231,7 @@ export function CandidateDialog({ county, onClose }: { county: County; onClose: 
                   <Emblem partyId={c.party} />
                   <span className="cand-name">{c.name}</span>
                   <span className="cand-party">{PARTIES[c.party].name}</span>
+                  {elected && <span className="tag">當選</span>}
                   {c.name === county.incumbent.name && c.party === county.incumbent.party && (
                     <span className="tag tag-incumbent">現任</span>
                   )}

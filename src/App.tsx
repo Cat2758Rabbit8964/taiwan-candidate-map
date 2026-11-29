@@ -7,6 +7,7 @@ import countiesTopo from 'taiwan-atlas/counties-10t.json'
 import { COUNTIES, DATA_UPDATED } from './data/candidates'
 import type { County } from './data/candidates'
 import { PARTIES } from './data/parties'
+import { ELECTED, RESULT_TITLE } from './data/results'
 import { CandidateDialog } from './CandidateDialog'
 import { BillZone } from './BillZone'
 import './App.css'
@@ -41,7 +42,7 @@ function fillFor(county: County | undefined) {
 }
 
 export default function App() {
-  const [selected, setSelected] = useState<County | null>(null)
+  const [selected, setSelected] = useState<{ county: County; elected?: string } | null>(null)
   // 舊的直達連結 ?why-news 轉到獨立的「媒體立場分析」頁面
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has('why-news')) window.location.replace('media.html')
@@ -70,52 +71,74 @@ export default function App() {
     return { main, insets }
   }, [])
 
-  const open = (name: string) => {
+  const open = (name: string, result?: boolean) => {
     const c = byName.get(name)
-    if (c) setSelected(c)
+    if (c) setSelected({ county: c, elected: result ? ELECTED[name]?.name : undefined })
   }
 
-  const activate = (name: string) => ({
+  const activate = (name: string, result?: boolean) => ({
     role: 'button',
     tabIndex: 0,
-    'aria-label': `${name}縣市長候選人`,
-    onClick: () => open(name),
+    'aria-label': `${name}縣市長${result ? '當選人' : '候選人'}`,
+    onClick: () => open(name, result),
     onKeyDown: (e: React.KeyboardEvent) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault()
-        open(name)
+        open(name, result)
       }
     },
   })
 
+  const seats = (party: string) => Object.values(ELECTED).filter((e) => e.party === party).length
+
+  const renderMap = (label: string, fill: (name: string) => string, tip: (name: string) => string, result?: boolean) => (
+    <svg viewBox={`0 0 ${W} ${H}`} className="map" aria-label={label}>
+      {main.map((m) => (
+        <path key={m.name} d={m.d} fill={fill(m.name)} className="county" {...activate(m.name, result)}>
+          <title>{tip(m.name)}</title>
+        </path>
+      ))}
+      {insets.map((s) => (
+        <g key={s.name} transform={`translate(${s.x},${s.y})`} className="inset" {...activate(s.name, result)}>
+          <title>{tip(s.name)}</title>
+          <rect width={INSET_BOX} height={INSET_BOX} rx={8} className="inset-box" />
+          <text x={INSET_BOX / 2} y={16} textAnchor="middle" className="inset-label">{s.name}</text>
+          <path d={s.d} fill={fill(s.name)} stroke="var(--bg)" />
+        </g>
+      ))}
+    </svg>
+  )
+
   return (
-    <main className="page">
+    <main className="page page-wide">
       <header>
         <h1>2026 九合一選舉 縣市長候選人地圖</h1>
-        <p>點選地圖上的縣市,查看該縣市的縣市長候選人。底色為現任縣市長所屬政黨。</p>
+        <p>點選左圖的縣市查看候選人,點選右圖的縣市只看當選人。左圖底色為選舉前現任縣市長所屬政黨,右圖為當選人所屬政黨。</p>
       </header>
 
-      <svg viewBox={`0 0 ${W} ${H}`} className="map" aria-label="台灣縣市地圖">
-        {main.map((m) => (
-          <path key={m.name} d={m.d} fill={fillFor(byName.get(m.name))} className="county" {...activate(m.name)}>
-            <title>{m.name}</title>
-          </path>
-        ))}
-        {insets.map((s) => (
-          <g key={s.name} transform={`translate(${s.x},${s.y})`} className="inset" {...activate(s.name)}>
-            <rect width={INSET_BOX} height={INSET_BOX} rx={8} className="inset-box" />
-            <text x={INSET_BOX / 2} y={16} textAnchor="middle" className="inset-label">{s.name}</text>
-            <path d={s.d} fill={fillFor(byName.get(s.name))} stroke="var(--bg)" />
-          </g>
-        ))}
-      </svg>
+      <div className="maps">
+        <figure>
+          <figcaption>現任版圖(選舉前)</figcaption>
+          {renderMap('現任縣市長版圖', (name) => fillFor(byName.get(name)), (name) => `${name}:${byName.get(name)?.incumbent.name ?? ''}`)}
+        </figure>
+        <figure>
+          <figcaption>{RESULT_TITLE}</figcaption>
+          {renderMap(RESULT_TITLE, (name) => PARTIES[ELECTED[name]?.party ?? 'ind'].color, (name) => `${name}:${ELECTED[name]?.name ?? ''}當選`, true)}
+        </figure>
+      </div>
+      <p className="map-note">
+        右圖依 2026-11-28 開票結果:國民黨 {seats('kmt')} 席、民主進步黨 {seats('dpp')} 席、無黨籍 {seats('ind')} 席。
+        雲林縣(差距 173 票)、花蓮縣(差距不到 400 票)的落敗方表示將聲請驗票;中選會預定 12/4 公告當選人名單。
+        資料來源:<a href="https://news.tvbs.com.tw/politics/4055774" target="_blank" rel="noreferrer">TVBS 開票結果</a>、
+        <a href="https://udn.com/news/story/124652/9874224" target="_blank" rel="noreferrer">聯合新聞網</a>。
+      </p>
 
       <div className="map-foot">
       <ul className="legend" aria-label="圖例">
         {['dpp', 'kmt', 'tpp', 'ind'].map((id) => (
           <li key={id}>
             <span className="swatch" style={{ background: PARTIES[id].color }} />
-            現任{PARTIES[id].name}
+            {PARTIES[id].name}
           </li>
         ))}
       </ul>
@@ -144,7 +167,7 @@ export default function App() {
         <p>最後更新:{DATA_UPDATED}</p>
       </footer>
 
-      {selected && <CandidateDialog county={selected} onClose={() => setSelected(null)} />}
+      {selected && <CandidateDialog county={selected.county} elected={selected.elected} onClose={() => setSelected(null)} />}
     </main>
   )
 }
