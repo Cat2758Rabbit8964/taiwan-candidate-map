@@ -109,7 +109,9 @@ function Scatter() {
   // 只看某一家時,事實分析的星形仍保留(轉淺灰)
   const dimJudge = !!active && active !== JUDGE
   const shown = points.filter((p) => !active || p.outlet === active || (dimJudge && p.outlet === JUDGE))
-  /** 滑鼠所在新聞對應的事實分析點,另外疊在最上層加深顯示 */
+  // 繪製順序:事實分析的星形在下層,新聞點在上層
+  const ordered = [...shown].sort((a, b) => Number(a.outlet !== JUDGE) - Number(b.outlet !== JUDGE))
+  /** 滑鼠所在新聞對應的事實分析點,原地加深放大 */
   const matched = tip && tip.outlet !== JUDGE ? points.find((p) => p.outlet === JUDGE && p.evTitle === tip.evTitle) : undefined
 
   const legendItem = (o: string) => {
@@ -152,16 +154,17 @@ function Scatter() {
             <text x={M.l + cw * (i + 0.5)} y={H - 10} textAnchor="middle" className="cov-tick">{c}</text>
           </g>
         ))}
-        {shown.map((p, i) => {
+        {ordered.map((p, i) => {
           const { color: base, shape } = styleOf(p.outlet)
-          const faded = dimJudge && p.outlet === JUDGE
-          const color = faded ? '#b8bcc2' : base
+          const hit = matched?.key === p.key && p.outlet === JUDGE
+          const faded = dimJudge && p.outlet === JUDGE && !hit
+          const color = hit ? 'var(--fg)' : faded ? '#b8bcc2' : base
           return (
             <g
               key={`${p.key}|${i}`}
-              transform={`translate(${px(p)},${py(p)})`}
+              transform={`translate(${px(p)},${py(p)})${hit ? ' scale(1.5)' : ''}`}
               style={{ fill: color }}
-              fillOpacity={faded ? 0.7 : p.outlet === JUDGE ? 0.9 : 0.75}
+              fillOpacity={hit ? 1 : faded ? 0.7 : p.outlet === JUDGE ? 0.9 : 0.75}
               stroke="var(--card)"
               strokeWidth={0.8}
               className="cov-point"
@@ -177,11 +180,6 @@ function Scatter() {
             </g>
           )
         })}
-        {matched && (
-          <g transform={`translate(${px(matched)},${py(matched)}) scale(1.5)`} style={{ fill: 'var(--fg)', pointerEvents: 'none' }} stroke="var(--card)" strokeWidth={0.8}>
-            <Mark shape="star" />
-          </g>
-        )}
       </svg>
       {tip && (() => {
         // 對應的星形在點的上方時,文字框改放下方,避免蓋住星形;兩者很接近時以外側那一個為基準
