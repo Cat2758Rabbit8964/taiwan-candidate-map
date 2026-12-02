@@ -115,7 +115,7 @@ section h4 { margin: 16px 0 6px; font-size: .95rem; }
 .cov-chip { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--fg); text-decoration: none; font-size: .8rem; }
 
 .cov-wrap { position: relative; }
-.cov-tip { position: absolute; transform: translate(-50%, calc(-100% - 10px)); max-width: min(320px, 80%); background: var(--fg); color: var(--bg); padding: 5px 8px; border-radius: 6px; font-size: .8rem; line-height: 1.35; pointer-events: none; z-index: 2; }
+.cov-tip { position: absolute; transform: translate(-50%, calc(-100% - 18px)); max-width: min(320px, 80%); background: var(--fg); color: var(--bg); padding: 5px 8px; border-radius: 6px; font-size: .8rem; line-height: 1.35; pointer-events: none; z-index: 2; }
 .cov-point:hover { stroke: var(--fg); stroke-width: 1.5; }
 .cov-all { font-weight: 600; }
 
@@ -169,3 +169,4 @@ section h4 { margin: 16px 0 6px; font-size: .95rem; }
 .cov-chip-neg { background: color-mix(in srgb, #e03131 16%, transparent); border-color: color-mix(in srgb, #e03131 50%, var(--line)); }
 /* 分組之間的空欄:直線畫在中間,和左右的上色格保持距離 */
 .cov-itable .cov-gap { width: 18px; min-width: 18px; padding: 0 8px; background: linear-gradient(var(--muted), var(--muted)) center / 2px 100% no-repeat; }
+.cov-tip.below { transform: translate(-50%, 18px); }

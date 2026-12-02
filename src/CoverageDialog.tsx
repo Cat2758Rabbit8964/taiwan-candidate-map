@@ -183,11 +183,18 @@ function Scatter() {
           </g>
         )}
       </svg>
-      {tip && (
-        <div className="cov-tip" style={{ left: `${(px(tip) / W) * 100}%`, top: `${(py(tip) / H) * 100}%` }}>
-          <strong>{tip.outlet}</strong> {tip.score > 0 ? '+' : ''}{tip.score}<br />{tip.rep?.title ?? tip.evTitle}
-        </div>
-      )}
+      {tip && (() => {
+        // 對應的星形在點的上方時,文字框改放下方,避免蓋住星形;兩者很接近時以外側那一個為基準
+        const star = matched ? py(matched) : undefined
+        const below = star !== undefined && star < py(tip)
+        const near = star !== undefined && Math.abs(star - py(tip)) < 30
+        const anchor = near ? (below ? Math.max(star, py(tip)) : Math.min(star, py(tip))) : py(tip)
+        return (
+          <div className={`cov-tip${below ? ' below' : ''}`} style={{ left: `${(px(tip) / W) * 100}%`, top: `${(anchor / H) * 100}%` }}>
+            <strong>{tip.outlet}</strong> {tip.score > 0 ? '+' : ''}{tip.score}<br />{tip.rep?.title ?? tip.evTitle}
+          </div>
+        )
+      })()}
       </div>
 
       <ul className="cov-legend" aria-label="媒體圖例,點選只顯示該家">
