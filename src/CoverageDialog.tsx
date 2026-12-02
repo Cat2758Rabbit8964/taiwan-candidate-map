@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import {
-  COLUMNS, CORE_OUTLETS, EVENTS, JUDGE, OTHER_OUTLETS, OUTLETS, PILOT_QUERY_DATE, REPORTS,
+  COLUMNS, CORE_OUTLETS, EVENTS, JUDGE, OTHER_OUTLETS, OUTLETS, REPORTS,
 } from './data/coverage'
 import type { Report } from './data/coverage'
 import { intensityOf } from './data/intensity'
@@ -804,7 +804,6 @@ export function CoveragePage() {
             <div><dt>事件</dt><dd>{EVENTS.length}<small>個</small></dd></div>
             <div><dt>報導</dt><dd>{REPORTS.length}<small>則</small></dd></div>
             <div><dt>事件年份</dt><dd>{EVENT_SPAN.replace(' 至 ', '–').replace(' 年', '')}</dd></div>
-            <div><dt>查詢日期</dt><dd>{PILOT_QUERY_DATE}</dd></div>
           </dl>
         </section>
       )}
