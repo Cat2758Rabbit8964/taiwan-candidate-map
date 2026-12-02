@@ -164,3 +164,8 @@ section h4 { margin: 16px 0 6px; font-size: .95rem; }
 .cov-nav { margin-bottom: 32px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .cov-howto { background: var(--card); border: 1px solid var(--line); border-left: 4px solid #c2570c; border-radius: 8px; padding: 10px 14px; margin: 0 0 16px; font-size: .9rem; line-height: 1.7; }
 .cov-howto ul { margin: 4px 0 0; padding-left: 1.2em; }
+.cov-link { color: var(--focus); text-decoration: underline; font-weight: 700; }
+.cov-chip-hot { background: color-mix(in srgb, #e8590c 18%, transparent); border-color: color-mix(in srgb, #e8590c 55%, var(--line)); }
+.cov-chip-neg { background: color-mix(in srgb, #e03131 16%, transparent); border-color: color-mix(in srgb, #e03131 50%, var(--line)); }
+/* 分組之間的空欄:直線畫在中間,和左右的上色格保持距離 */
+.cov-itable .cov-gap { width: 18px; min-width: 18px; padding: 0 8px; background: linear-gradient(var(--muted), var(--muted)) center / 2px 100% no-repeat; }

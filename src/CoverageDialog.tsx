@@ -269,6 +269,13 @@ function compare(points: Point[], outlet: string) {
 }
 
 /** 各媒體標題語氣統計與和事實分析的相似度 */
+/** 結論欄標籤用的短詞 */
+const SHORT_VERDICT: Record<string, string> = {
+  對民進黨相關事件較負面: '報導民進黨較負面',
+  對國民黨相關事件較負面: '報導國民黨較負面',
+  看不出明顯差異: '無明顯差異',
+}
+
 function ToneTable() {
   const points = useMemo(() => buildPoints(), [])
   const rows = OUTLETS.map((o) => {
@@ -304,7 +311,7 @@ function ToneTable() {
     const i = (v.length - 1) * p
     return v[Math.floor(i)] + (v[Math.ceil(i)] - v[Math.floor(i)]) * (i - Math.floor(i))
   }
-  /** 只強調「特別」的格子:事件平均最低四分之一標紅,用字激烈度最高四分之一標橘;越極端顏色越深 */
+  /** 只強調「特別」的格子:平均標題印象分最低四分之一標紅,用字激烈度最高四分之一標橘;越極端顏色越深 */
   const avgVals = rows.flatMap((r) => [r.d, r.k]).filter(usable).map((x) => x.avg)
   const intVals = rows.flatMap((r) => [r.di, r.ki]).filter(usable).map((x) => x.avg)
   const lowQ = quantile(avgVals, 0.25)
@@ -338,6 +345,11 @@ function ToneTable() {
     if (usable(r.di) && usable(r.ki) && r.di.avg < 0.7 && r.ki.avg < 0.7) t.push('情緒用詞較少')
     return t
   }
+  /** 該黨欄的用字激烈度落在全表最高四分之一(表中橘色格)時,另加「語氣較強」標籤,不取代其他結論 */
+  const hotOf = (r: (typeof rows)[number]) =>
+    ([['民進黨', r.di], ['國民黨', r.ki]] as const)
+      .filter(([, x]) => usable(x) && x.avg >= highQ)
+      .map(([party]) => `對${party}語氣較強`)
   const gaps = rows.map((r) => (usable(r.d) && usable(r.k) ? { a: r.k.avg - r.d.avg, i: r.ki.avg - r.di.avg } : null))
   const maxA = Math.max(0.0001, ...gaps.map((x) => (x ? Math.abs(x.a) : 0)))
   const maxI = Math.max(0.0001, ...gaps.map((x) => (x ? Math.abs(x.i) : 0)))
@@ -370,8 +382,11 @@ function ToneTable() {
           <thead>
             <tr>
               <th rowSpan={2}>媒體</th><th rowSpan={2}>則數</th>
-              <th colSpan={3} title="標題帶給政黨欄的印象分平均,負值越大越負面">事件平均(標題印象分)</th>
-              <th colSpan={3} title="標題用字激烈程度平均,0 到 3">用字激烈度</th>
+              <th rowSpan={2} className="cov-gap" aria-hidden="true" />
+              <th colSpan={3} title="點選看標題印象頁"><a className="cov-link" href="#impression">平均標題印象分</a></th>
+              <th rowSpan={2} className="cov-gap" aria-hidden="true" />
+              <th colSpan={3} title="點選看用字激烈度頁"><a className="cov-link" href="#intensity">平均用字激烈度</a></th>
+              <th rowSpan={2} className="cov-gap" aria-hidden="true" />
               <th rowSpan={2} title="把(政黨欄,分數)當格子,比較該媒體與事實分析在各格的點數重疊比例,100% 為完全相同">分布相似度</th>
               <th rowSpan={2} title="與事實分析在同一政黨欄的事件中,方向一致的比例:事實有正負時,標題的正負要相同;事實為 0 分時不應有方向,標題也要是 0 分才算一致。">方向一致</th>
               <th rowSpan={2}>結論</th>
@@ -387,19 +402,25 @@ function ToneTable() {
               return (
                 <tr key={r.o}>
                   <td>{r.o}</td><td>{r.n}</td>
+                  <td className="cov-gap" aria-hidden="true" />
                   <td style={redCell(r.d)}>{f(r.d)}</td>
                   <td style={redCell(r.k)}>{f(r.k)}</td>
                   <td style={gp ? purple(gp.a, maxA) : { color: 'var(--muted)' }}>{gp ? sgn(gp.a) : '—'}</td>
+                  <td className="cov-gap" aria-hidden="true" />
                   <td style={orangeCell(r.di)}>{g(r.di)}</td>
                   <td style={orangeCell(r.ki)}>{g(r.ki)}</td>
                   <td style={gp ? purple(gp.i, maxI) : { color: 'var(--muted)' }}>{gp ? sgn(gp.i) : '—'}</td>
+                  <td className="cov-gap" aria-hidden="true" />
                   <td style={r.c ? good(r.c.overlap, r.c.n, simLow, simMax) : undefined}>{r.c ? `${pct(r.c.overlap)}(${r.c.n})` : '—'}</td>
                   <td style={r.c ? good(r.c.dir, r.c.n, dirLow, dirMax) : undefined}>{r.c ? pct(r.c.dir) : '—'}</td>
                   <td>
                     {(() => {
                       const t = tagsOf(r)
-                      return t.length ? t.map((x) => <span key={x} className="cov-chip cov-chip-good">{x}</span>) : r.verdict
+                      return t.length
+                        ? t.map((x) => <span key={x} className="cov-chip cov-chip-good">{x}</span>)
+                        : <span className={`cov-chip${r.verdict.startsWith('對') ? ' cov-chip-neg' : ''}`}>{SHORT_VERDICT[r.verdict] ?? r.verdict}</span>
                     })()}
+                    {hotOf(r).map((x) => <span key={x} className="cov-chip cov-chip-hot">{x}</span>)}
                   </td>
                 </tr>
               )
@@ -408,7 +429,7 @@ function ToneTable() {
         </table>
       </div>
       <p className="cov-sub cov-legend-note">
-        <span className="cov-key" style={{ background: 'color-mix(in srgb, #e03131 60%, transparent)' }} />事件平均特別低(全表最低四分之一)
+        <span className="cov-key" style={{ background: 'color-mix(in srgb, #e03131 60%, transparent)' }} />平均標題印象分特別低(全表最低四分之一)
         <span className="cov-key" style={{ background: 'color-mix(in srgb, #e8590c 60%, transparent)' }} />用字特別激烈(全表最高四分之一)
         <span className="cov-key" style={{ background: 'color-mix(in srgb, #7048e8 60%, transparent)' }} />兩黨落差大(越深落差越大,落差為國民黨減民進黨)
         <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 15%, transparent)' }} />
@@ -716,6 +737,16 @@ function EmotionExamples() {
   )
 }
 
+/** 分析結果表括號數字的說明,範例由資料即時計算 */
+function SummaryExample() {
+  const xs = REPORTS.filter((r) => r.outlet === '華視' && r.column === '民進黨')
+  const avg = xs.reduce((a, r) => a + r.score, 0) / (xs.length || 1)
+  const text = `${avg > 0 ? '+' : ''}${avg.toFixed(2)}(${xs.length})`
+  return (
+    <li><b>括號內的數字是新聞則數</b>。例如華視民進黨欄的平均標題印象分寫作 {text},表示 {xs.length} 則新聞的平均是 {avg.toFixed(2)} 分。</li>
+  )
+}
+
 const EVENT_DATES = EVENTS.map((e) => e.date).sort()
 const EVENT_SPAN = `${EVENT_DATES[0].slice(0, 4)} 至 ${EVENT_DATES[EVENT_DATES.length - 1].slice(0, 4)} 年`
 
@@ -829,10 +860,11 @@ export function CoveragePage() {
           <div className="cov-howto">
             <strong>怎麼看</strong>
             <ul>
-              <li>每一列是一家媒體,把民進黨和國民黨並排比較。</li>
-              <li>事件平均是標題印象分的平均,負值越大代表標題越負面;用字激烈度由 0 到 3,越高越激烈。</li>
-              <li>落差是國民黨減民進黨,越接近 0 代表兩黨受到的對待越一致。</li>
-              <li>分布相似度和方向一致是拿標題和事實判斷相比,越高代表越接近。顏色意義見表格下方圖例。</li>
+              <li><a className="cov-link" href="#impression">標題印象分</a>是標題讓人對該政黨留下的正面或負面印象,負值越大越負面。</li>
+              <li><a className="cov-link" href="#intensity">用字激烈度</a>是標題用字有多激烈,數值越高越激烈,不分正面或負面。</li>
+              <SummaryExample />
+              <li><b>分布相似度</b>是媒體給各政黨的分數分布,和事實判斷的分數分布有多少重疊;100% 代表完全相同。比的是整體分布,不是逐則對照。</li>
+              <li><b>方向一致</b>是同一政黨的事件中,標題的正負方向和事實判斷相同的比例;事實判斷為 0 分時,標題也要是 0 分才算相同。</li>
             </ul>
           </div>
           <ToneTable />
