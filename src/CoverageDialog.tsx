@@ -133,7 +133,7 @@ function Scatter() {
 
   return (
     <div>
-      <div className="cov-wrap">
+      <div className="cov-wrap cov-wrap-small">
       <svg viewBox={`0 0 ${W} ${H}`} className="cov-chart" role="img" aria-label="報導評分散點圖">
         {Y_LEVELS.map((y) => (
           <g key={y}>
@@ -363,7 +363,7 @@ function ToneTable() {
               <th colSpan={3} title="標題用字激烈程度平均,0 到 3">用字激烈度</th>
               <th rowSpan={2} title="把(政黨欄,分數)當格子,比較該媒體與事實分析在各格的點數重疊比例,100% 為完全相同">分布相似度</th>
               <th rowSpan={2} title="與事實分析在同一政黨欄的事件中,方向一致的比例:事實有正負時,標題的正負要相同;事實為 0 分時不應有方向,標題也要是 0 分才算一致。">方向一致</th>
-              <th rowSpan={2}>判斷</th>
+              <th rowSpan={2}>結論</th>
             </tr>
             <tr>
               <th>民進黨</th><th>國民黨</th><th title="國民黨減民進黨;負值代表對國民黨更負面">落差</th>
@@ -412,7 +412,7 @@ function ToneTable() {
 /** 各政黨欄的標題用字激烈程度:灰條是全體平均,每個點是一則報導的分數(不看正負、不看事實分析) */
 const ICOLS = COLUMNS.filter((c) => c !== '其他黨')
 const IH = 310
-const IM = { l: 44, r: 16, t: 14, b: 42 }
+const IM = { l: 64, r: 16, t: 14, b: 42 }
 const I_LEVELS = [3, 2, 1, 0]
 const I_NAMES = ['平鋪直敘', '輕度', '中度', '激烈']
 
@@ -455,8 +455,7 @@ function IntensityChart() {
   const cw = (W - IM.l - IM.r) / ICOLS.length
   const ch = (IH - IM.t - IM.b) / 3
   const y = (v: number) => IM.t + (3 - v) * ch
-  const lane = (o: string) => 0.1 + (0.8 * OUTLETS.indexOf(o)) / (OUTLETS.length - 1)
-  const px = (x: IRow) => IM.l + cw * (x.col + lane(x.r.outlet)) + (rand(x.r.url, 1) - 0.5) * cw * 0.05
+  const px = (x: IRow) => IM.l + cw * (x.col + 0.5) + (rand(x.r.url, 1) - 0.5) * cw * 0.6
   /** 0 分只往上錯開、3 分只往下錯開,不會畫出 0 到 3 的範圍;1、2 分上下都可 */
   const py = (x: IRow) => {
     const j = rand(x.r.url, 2)
@@ -501,7 +500,7 @@ function IntensityChart() {
 
   return (
     <div>
-      <div className="cov-wrap">
+      <div className="cov-wrap cov-wrap-small">
         <svg viewBox={`0 0 ${W} ${IH}`} className="cov-chart" role="img" aria-label="各則標題用字激烈程度散點圖">
           {I_LEVELS.map((v) => (
             <g key={v}>
@@ -645,9 +644,14 @@ function IntensityTable() {
     ) : (
       <><td>—</td><td>—</td><td className="cov-n">0</td></>
     )
-  const line = (label: string, xs: typeof rows) => (
+  /** 情緒用詞較低:本表三黨報導合起來的平均低於 0.7,媒體名稱上淺綠色 */
+  const calm = (xs: typeof rows) => {
+    const v = cell(xs.filter((x) => (ICOLS as readonly string[]).includes(x.r.column)))
+    return !!v && v.n >= 5 && v.avg < 0.7
+  }
+  const line = (label: string, xs: typeof rows, mark = true) => (
     <tr key={label}>
-      <td>{label}</td>
+      <td className={mark && calm(xs) ? 'cov-calm' : undefined}>{label}</td>
       {ICOLS.map((c) => <Fragment key={c}>{show(cell(xs.filter((x) => x.r.column === c)))}</Fragment>)}
     </tr>
   )
@@ -671,20 +675,51 @@ function IntensityTable() {
         </thead>
         <tbody>
           {outlets.map((o) => line(o, rows.filter((x) => x.r.outlet === o)))}
-          {line('全部媒體', rows)}
+          {line('全部媒體', rows, false)}
         </tbody>
       </table>
     </div>
   )
 }
 
+/** 有用到「事實分析」的分頁,在圖表下方附上聲明 */
+function Disclaimer() {
+  return (
+    <p className="cov-note">
+      <strong>查核團隊的判斷,非事實認定。</strong>
+      下列分數與「事實分析」是查核團隊依公開資料所做的主觀判斷,可能有誤,也不代表任何媒體或候選人的實際立場。發現錯誤請回報。
+    </p>
+  )
+}
+
 const EVENT_DATES = EVENTS.map((e) => e.date).sort()
 const EVENT_SPAN = `${EVENT_DATES[0].slice(0, 4)} 至 ${EVENT_DATES[EVENT_DATES.length - 1].slice(0, 4)} 年`
 
+const TABS = [
+  { key: 'purpose', label: '總覽' },
+  { key: 'intensity', label: '用字激烈度' },
+  { key: 'emotion', label: '平均情緒值' },
+  { key: 'impression', label: '標題印象' },
+  { key: 'summary', label: '分析結果' },
+  { key: 'rules', label: '評分方式與限制' },
+] as const
+type TabKey = (typeof TABS)[number]['key']
+
+/** 分頁記在網址的 # 後面,重新整理或分享連結時停在同一頁 */
+const tabFromHash = (): TabKey => TABS.find((t) => `#${t.key}` === window.location.hash)?.key ?? 'purpose'
+
 export function CoveragePage() {
+  const [tab, setTab] = useState<TabKey>(tabFromHash)
   useEffect(() => {
     document.title = '媒體立場分析'
+    const onHash = () => setTab(tabFromHash())
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
   }, [])
+  const go = (key: TabKey) => {
+    window.location.hash = key
+    setTab(key)
+  }
 
   return (
     <main className="cov-page">
@@ -694,75 +729,88 @@ export function CoveragePage() {
       </nav>
       <h1>媒體立場分析</h1>
 
-      <p className="cov-note">
-        <strong>查核團隊的判斷,非事實認定。</strong>
-        下列分數與「事實分析」是查核團隊依公開資料所做的主觀判斷,可能有誤,也不代表任何媒體或候選人的實際立場。發現錯誤請回報。
-      </p>
+      <nav className="cov-tabs" aria-label="分析分頁">
+        {TABS.map((t) => (
+          <button key={t.key} type="button" aria-current={tab === t.key ? 'page' : undefined} onClick={() => go(t.key)}>
+            {t.label}
+          </button>
+        ))}
+      </nav>
 
-      <p className="cov-lead">
-        本站收錄 {OUTLETS.length} 家媒體的報導,分析各家新聞的<strong className="cov-hl">標題</strong>與<strong className="cov-hl">事實</strong>一致性。
-        下面把 {EVENTS.length} 個事件、{REPORTS.length} 則報導畫成圖,看各家標題留給人的印象。
-        採用的新聞:事件發生於 <strong className="cov-hl">{EVENT_SPAN}</strong>,查詢日期 {PILOT_QUERY_DATE}。
-      </p>
-
-      <section>
-        <h3>各政黨相關新聞的用字激烈程度</h3>
-        <p className="cov-sub">
-          只看標題用字有多激烈(0 平鋪直敘到 3 激烈),不分正面負面,也不含事實分析。每個點是一則報導的分數(同一格內點會重疊,位置只是錯開,不代表分數不同),灰條與底下的分數平常是全體平均,滑鼠移到或點選某家媒體,就變成該家的平均。下方可展開逐則列表。
-        </p>
-        <IntensityChart />
-      </section>
-
-      <section>
-        <h3>各家媒體對各政黨的平均情緒值</h3>
-        <p className="cov-sub">
-          平均情緒值是標題用字激烈度的平均(0 到 3);中度以上是激烈度 2 分以上的報導占比;「則」是該格的報導數,少於 5 則的格子請勿過度解讀。「平均情緒值」用橘色、「中度以上」用藍色,各自從最低到最高拉開色階,顏色越深代表越高。
-        </p>
-        <IntensityTable />
-      </section>
-
-      <section>
-        <h3>各家報導的印象 × 事件所屬政黨</h3>
-        <p className="cov-sub">
-          一點是一家媒體對一個事件的報導(同家多則合併為一點)。星形是查核團隊只看事實的判斷。點選下方名稱只看該家,按「全部」恢復。
-        </p>
-        <Scatter />
-      </section>
-
-      <section>
-        <h3>總表:各家媒體對兩個陣營的標準是否一致</h3>
-        <p className="cov-sub">
-          對照同一家媒體在民進黨欄與國民黨欄的表現。事件平均是標題印象分的平均(括號為則數),用字激烈度是標題字眼的激烈程度平均(0 到 3);落差是國民黨減民進黨。只描述這批資料,不代表媒體整體立場。
-        </p>
-        <ToneTable />
-      </section>
-
-      <details>
-        <summary>評分方式</summary>
-        <ul>
-          <li>報導的點:這則標題的寫法讓觀眾對某個政黨欄產生多大的正面或負面印象,−3 到 +3。與事實對錯無關。</li>
-          <li>標題平鋪直敘就是 0;只有用字帶引導(如「慘了」「挨轟」「捷報」「打臉」)才給分。標題可把矛頭轉向另一陣營,那一點就畫在另一欄。</li>
-          <li>星形(事實分析):只看事件本身。有官方認定、當事人承認或判決才給負分;只有質疑、當事人否認、尚無結論,給 0。</li>
-          <li>方向一致:只比同一政黨欄的事件。事實分析有正負時,標題的正負要相同;事實分析為 0 分(尚無認定)時不應有方向,標題也要是 0 分才算一致。綜合成一個比例。</li>
-          <li>主詞不是該政黨的事件(被害、被攻擊、不起訴、駁回、互批)不算該黨負面。</li>
-          <li>分數由查核團隊逐則判定,可能有誤。</li>
-          <li>
-            用字激烈度(0 到 3):依標題字眼詞表自動判定,不看正負。3 級如「怒轟」「痛批」「翻車」「噁心」;2 級如「打臉」「踢爆」「轟」「嗆」「爆」;1 級如「質疑」「批評」「要求」「澄清」。
-            取命中字眼的最高級;同時命中兩個以上 2 級以上字眼算 3;已有字眼且用驚嘆號再加 1,最高 3;沒有命中就是 0。
-          </li>
-        </ul>
-      </details>
-
-      <details>
-        <summary>方法與限制</summary>
-        <ul>
-          <li>以搜尋引擎限定各媒體網域查詢事件關鍵字,查到標題才收錄;查不到不代表沒有報導。</li>
-          <li>樣本有限,不可據此判斷任何媒體是否偏頗。</li>
-          <li>事件取自本站已收錄的紀事,這些紀事當初主要依少數幾家媒體蒐集,所以那幾家的覆蓋會偏高,這是樣本造成的偏差。</li>
-          <li>用字激烈度只比對詞表,不理解語意:同一個字在不同上下文可能意思不同(例如「爆」),也可能漏掉詞表之外的激烈寫法,僅供參考。</li>
-          <li>評分只依標題,沒有逐篇讀內文。事件取自本站已收錄的紀事,已排除提名、登記、個人經歷介紹等非事件性紀事。</li>
-        </ul>
-      </details>
+      {tab === 'purpose' && (
+        <section>
+          <p className="cov-intro">
+            同一件事,不同新聞標題會讓讀者留下不同的<strong className="cov-hl">印象</strong>。<br />
+            此分析統計各家媒體標題的<strong className="cov-hl">用字語氣</strong>,以及對各政黨的<strong className="cov-hl">情緒意向</strong>。
+          </p>
+          <dl className="cov-stats">
+            <div><dt>媒體</dt><dd>{OUTLETS.length}<small>家</small></dd></div>
+            <div><dt>事件</dt><dd>{EVENTS.length}<small>個</small></dd></div>
+            <div><dt>報導</dt><dd>{REPORTS.length}<small>則</small></dd></div>
+            <div><dt>事件年份</dt><dd>{EVENT_SPAN.replace(' 至 ', '–').replace(' 年', '')}</dd></div>
+            <div><dt>查詢日期</dt><dd>{PILOT_QUERY_DATE}</dd></div>
+          </dl>
+        </section>
+      )}
+      {tab === 'intensity' && (
+        <>
+        <section>
+          <IntensityChart />
+        </section>
+        </>
+      )}
+      {tab === 'emotion' && (
+        <>
+        <section>
+          <IntensityTable />
+        </section>
+        </>
+      )}
+      {tab === 'impression' && (
+        <>
+        <section>
+          <Scatter />
+          <Disclaimer />
+        </section>
+        </>
+      )}
+      {tab === 'summary' && (
+        <>
+        <section>
+          <ToneTable />
+          <Disclaimer />
+        </section>
+        </>
+      )}
+      {tab === 'rules' && (
+        <>
+        <details open>
+          <summary>評分方式</summary>
+          <ul>
+            <li>報導的點:這則標題的寫法讓觀眾對某個政黨欄產生多大的正面或負面印象,−3 到 +3。與事實對錯無關。</li>
+            <li>標題平鋪直敘就是 0;只有用字帶引導(如「慘了」「挨轟」「捷報」「打臉」)才給分。標題可把矛頭轉向另一陣營,那一點就畫在另一欄。</li>
+            <li>星形(事實分析):只看事件本身。有官方認定、當事人承認或判決才給負分;只有質疑、當事人否認、尚無結論,給 0。</li>
+            <li>方向一致:只比同一政黨欄的事件。事實分析有正負時,標題的正負要相同;事實分析為 0 分(尚無認定)時不應有方向,標題也要是 0 分才算一致。綜合成一個比例。</li>
+            <li>主詞不是該政黨的事件(被害、被攻擊、不起訴、駁回、互批)不算該黨負面。</li>
+            <li>分數由查核團隊逐則判定,可能有誤。</li>
+            <li>
+              用字激烈度(0 到 3):依標題字眼詞表自動判定,不看正負。3 級如「怒轟」「痛批」「翻車」「噁心」;2 級如「打臉」「踢爆」「轟」「嗆」「爆」;1 級如「質疑」「批評」「要求」「澄清」。
+              取命中字眼的最高級;同時命中兩個以上 2 級以上字眼算 3;已有字眼且用驚嘆號再加 1,最高 3;沒有命中就是 0。
+            </li>
+          </ul>
+        </details>
+        <details open>
+          <summary>方法與限制</summary>
+          <ul>
+            <li>以搜尋引擎限定各媒體網域查詢事件關鍵字,查到標題才收錄;查不到不代表沒有報導。</li>
+            <li>樣本有限,不可據此判斷任何媒體是否偏頗。</li>
+            <li>事件取自本站已收錄的紀事,這些紀事當初主要依少數幾家媒體蒐集,所以那幾家的覆蓋會偏高,這是樣本造成的偏差。</li>
+            <li>用字激烈度只比對詞表,不理解語意:同一個字在不同上下文可能意思不同(例如「爆」),也可能漏掉詞表之外的激烈寫法,僅供參考。</li>
+            <li>評分只依標題,沒有逐篇讀內文。事件取自本站已收錄的紀事,已排除提名、登記、個人經歷介紹等非事件性紀事。</li>
+          </ul>
+        </details>
+        </>
+      )}
     </main>
   )
 }

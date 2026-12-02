@@ -131,7 +131,7 @@ export const GEN_EVENTS: CoverageEvent[] = [
   { id: "wu-gamble", title: "吳宗憲上館長節目稱博弈不是傷天害理", date: "2024-11-30", column: "國民黨", base: -1, baseReason: "言論引發反彈,已道歉" },
   { id: "yu-gift", title: "吉安鄉公所發御守禮包附游淑貞署名小卡", date: "2026-05-14", column: "國民黨", base: -1, baseReason: "公所向全縣國中發放署名「鄉長」的御守禮包,時機在選舉前;經費稱來自企業與善心團體,無查核結論" },
   { id: "yu-book", title: "《吉安鄉志》歷時約 3 年續修完成", date: "2026-08-28", column: "國民黨", base: 1, baseReason: "地方志書出版" },
-  { id: "chang-jun-water", title: "花蓮議長張峻水土保持法案一審判 6 月", date: "2026-08-25", column: "其他黨", base: -2, baseReason: "一審有罪、未確定" },
+  { id: "chang-jun-water", title: "花蓮議長張峻水土保持法案一審判 6 月", date: "2026-08-25", column: "其他黨", base: -1, baseReason: "站長審核判定:一審有罪但上訴中,難以判斷真偽" },
   { id: "wu-estate", title: "林參天指台東車站市地重劃由吳秀華家族把持", date: "2026-09-11", column: "國民黨", base: -1, baseReason: "配偶與家族持有重劃區公共設施保留地且價格預期上漲,重劃案由其盟友主導;無違法認定" },
   { id: "wu-road", title: "調查局搜索台東縣府農路拓寬案,指供議長家族度假村", date: "2026-07-30", column: "國民黨", base: -2, baseReason: "調查局搜索縣府人員" },
   { id: "li-ming", title: "媒體傳民眾黨擬徵召李吳穎智參選台東縣長", date: "2026-10-07", column: "其他黨", base: 0, baseReason: "政黨徵召消息,雙方說法不一" },
