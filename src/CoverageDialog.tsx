@@ -106,7 +106,11 @@ function Scatter() {
   const px = (p: Point) => M.l + cw * (p.col + 0.5) + (rand(p.key, 1) - 0.5) * cw * 0.6
   const py = (p: Point) => M.t + (4 - p.score) * ch + (rand(p.key, 2) - 0.5) * ch * 0.6
 
-  const shown = points.filter((p) => !active || p.outlet === active)
+  // 只看某一家時,事實分析的星形仍保留(轉淺灰)
+  const dimJudge = !!active && active !== JUDGE
+  const shown = points.filter((p) => !active || p.outlet === active || (dimJudge && p.outlet === JUDGE))
+  /** 滑鼠所在新聞對應的事實分析點,另外疊在最上層加深顯示 */
+  const matched = tip && tip.outlet !== JUDGE ? points.find((p) => p.outlet === JUDGE && p.evTitle === tip.evTitle) : undefined
 
   const legendItem = (o: string) => {
     const { color, shape } = styleOf(o)
@@ -149,13 +153,15 @@ function Scatter() {
           </g>
         ))}
         {shown.map((p, i) => {
-          const { color, shape } = styleOf(p.outlet)
+          const { color: base, shape } = styleOf(p.outlet)
+          const faded = dimJudge && p.outlet === JUDGE
+          const color = faded ? '#b8bcc2' : base
           return (
             <g
               key={`${p.key}|${i}`}
               transform={`translate(${px(p)},${py(p)})`}
               style={{ fill: color }}
-              fillOpacity={p.outlet === JUDGE ? 0.9 : 0.75}
+              fillOpacity={faded ? 0.7 : p.outlet === JUDGE ? 0.9 : 0.75}
               stroke="var(--card)"
               strokeWidth={0.8}
               className="cov-point"
@@ -171,6 +177,11 @@ function Scatter() {
             </g>
           )
         })}
+        {matched && (
+          <g transform={`translate(${px(matched)},${py(matched)}) scale(1.5)`} style={{ fill: 'var(--fg)', pointerEvents: 'none' }} stroke="var(--card)" strokeWidth={0.8}>
+            <Mark shape="star" />
+          </g>
+        )}
       </svg>
       {tip && (
         <div className="cov-tip" style={{ left: `${(px(tip) / W) * 100}%`, top: `${(py(tip) / H) * 100}%` }}>
@@ -409,10 +420,10 @@ function ToneTable() {
   )
 }
 
-/** 各政黨欄的標題用字激烈程度:灰條是全體平均,每個點是一則報導的分數(不看正負、不看事實分析) */
+/** 各政黨欄的標題用字激烈程度:每個點是一則報導的分數(不看正負、不看事實分析) */
 const ICOLS = COLUMNS.filter((c) => c !== '其他黨')
 const IH = 310
-const IM = { l: 64, r: 16, t: 14, b: 42 }
+const IM = { l: 94, r: 16, t: 14, b: 42 }
 const I_LEVELS = [3, 2, 1, 0]
 const I_NAMES = ['平鋪直敘', '輕度', '中度', '激烈']
 
@@ -439,7 +450,7 @@ function IntensityChart() {
       }).filter((x) => x.col >= 0),
     [],
   )
-  /** 底下的分數與灰條跟著目前顯示的媒體變:平常是全體,滑鼠移到或點選某家就變成該家 */
+  /** 底下的平均分數跟著目前顯示的媒體變:平常是全體,滑鼠移到或點選某家就變成該家 */
   const colAvg = useMemo(
     () => ICOLS.map((_, i) => {
       const xs = rows.filter((x) => x.col === i && (!active || x.r.outlet === active))
@@ -505,13 +516,12 @@ function IntensityChart() {
           {I_LEVELS.map((v) => (
             <g key={v}>
               <line x1={IM.l} x2={W - IM.r} y1={y(v)} y2={y(v)} className={v === 0 ? 'cov-zero' : 'cov-grid'} />
-              <text x={IM.l - 6} y={y(v) + 4} textAnchor="end" className="cov-tick">{I_NAMES[v]}</text>
+              <text x={IM.l - 6} y={y(v) + 4} textAnchor="end" className="cov-tick">{I_NAMES[v]}({v}分)</text>
             </g>
           ))}
           {ICOLS.map((c, i) => (
             <g key={c}>
               {i > 0 && <line x1={IM.l + cw * i} x2={IM.l + cw * i} y1={IM.t} y2={IH - IM.b} className="cov-grid" />}
-              <rect x={IM.l + cw * i + 6} y={y(colAvg[i].avg)} width={cw - 12} height={Math.max(0, y(0) - y(colAvg[i].avg))} className="cov-bar" />
               <text x={IM.l + cw * (i + 0.5)} y={IH - 24} textAnchor="middle" className="cov-tick cov-colname">{c}</text>
               <text x={IM.l + cw * (i + 0.5)} y={IH - 8} textAnchor="middle" className="cov-tick">
                 {colAvg[i].n ? `${active ?? '全體'}・平均 ${colAvg[i].avg.toFixed(2)}` : `${active ?? '全體'}・無報導`}
@@ -692,6 +702,20 @@ function Disclaimer() {
   )
 }
 
+/** 平均情緒值表三個欄位的說明,範例數字由資料即時計算 */
+function EmotionExamples() {
+  const xs = REPORTS.filter((r) => r.outlet === '華視' && r.column === '民進黨').map((r) => intensityOf(r.title).score)
+  const avg = xs.reduce((a, v) => a + v, 0) / (xs.length || 1)
+  const mid = Math.round((xs.filter((v) => v >= 2).length / (xs.length || 1)) * 100)
+  return (
+    <>
+      <li><b>平均情緒值</b>是標題用字激烈程度的平均(0 到 3)。例如華視報導民進黨的新聞,標題的情緒激烈程度平均為 {avg.toFixed(2)} 分。</li>
+      <li><b>中度以上</b>是激烈程度 2 分以上的報導占比。例如華視報導民進黨的新聞,有 {mid}% 的標題達到中度以上。</li>
+      <li><b>則</b>是報導數量。例如華視報導民進黨的新聞,本站收錄了 {xs.length} 則。</li>
+    </>
+  )
+}
+
 const EVENT_DATES = EVENTS.map((e) => e.date).sort()
 const EVENT_SPAN = `${EVENT_DATES[0].slice(0, 4)} 至 ${EVENT_DATES[EVENT_DATES.length - 1].slice(0, 4)} 年`
 
@@ -726,6 +750,7 @@ export function CoveragePage() {
       <nav className="cov-nav" aria-label="頁面導覽">
         <a href="map.html">← 回到全台候選人地圖</a>
         <a href="./">找到契合您的候選人</a>
+        <a href="https://cat2758rabbit8964.github.io/niau-niau-tsheh-tiam/">回到貓貓冊店首頁</a>
       </nav>
       <h1>媒體立場分析</h1>
 
@@ -755,6 +780,14 @@ export function CoveragePage() {
       {tab === 'intensity' && (
         <>
         <section>
+          <div className="cov-howto">
+            <strong>怎麼看</strong>
+            <ul>
+              <li>每個點是一則新聞標題,左右分欄是標題指向的政黨。</li>
+              <li>高低是用字激烈程度:最下面 0 是平鋪直敘,最上面 3 是激烈。越上面代表用字越激烈,不代表正面或負面。</li>
+              <li>點下方的媒體名稱可以只看一家,滑鼠移到點上可以看標題。</li>
+            </ul>
+          </div>
           <IntensityChart />
         </section>
         </>
@@ -762,6 +795,13 @@ export function CoveragePage() {
       {tab === 'emotion' && (
         <>
         <section>
+          <div className="cov-howto">
+            <strong>怎麼看</strong>
+            <ul>
+              <li><b>政黨欄是指新聞所指涉的主事者屬於哪個政黨</b>(事情是誰做的、標題在講誰)。例如民進黨欄,就是主事者為民進黨人物的新聞。</li>
+              <EmotionExamples />
+            </ul>
+          </div>
           <IntensityTable />
         </section>
         </>
@@ -769,6 +809,15 @@ export function CoveragePage() {
       {tab === 'impression' && (
         <>
         <section>
+          <div className="cov-howto">
+            <strong>怎麼看</strong>
+            <ul>
+              <li>每個點是一家媒體對一個事件的報導,左右分欄是政黨。</li>
+              <li>高低是標題讓人對該政黨留下的印象:虛線以上偏正面,以下偏負面,離虛線越遠越強烈。</li>
+              <li>星形是查核團隊只看事實的判斷。同一事件的點和星形越接近,代表標題越貼近事實。只看某一家時星形轉淺灰,滑鼠移到新聞點上,對應的星形會加深放大。</li>
+              <li>點下方的媒體名稱可以只看一家,滑鼠移到點上可以看標題。</li>
+            </ul>
+          </div>
           <Scatter />
           <Disclaimer />
         </section>
@@ -777,6 +826,15 @@ export function CoveragePage() {
       {tab === 'summary' && (
         <>
         <section>
+          <div className="cov-howto">
+            <strong>怎麼看</strong>
+            <ul>
+              <li>每一列是一家媒體,把民進黨和國民黨並排比較。</li>
+              <li>事件平均是標題印象分的平均,負值越大代表標題越負面;用字激烈度由 0 到 3,越高越激烈。</li>
+              <li>落差是國民黨減民進黨,越接近 0 代表兩黨受到的對待越一致。</li>
+              <li>分布相似度和方向一致是拿標題和事實判斷相比,越高代表越接近。顏色意義見表格下方圖例。</li>
+            </ul>
+          </div>
           <ToneTable />
           <Disclaimer />
         </section>
