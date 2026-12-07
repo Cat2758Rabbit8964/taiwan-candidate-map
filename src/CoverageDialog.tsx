@@ -259,7 +259,8 @@ function compare(points: Point[], outlet: string) {
   const pairs = mine.map((p) => ({ p, j: judge.get(p.evTitle)! })).filter((x) => x.j)
   if (!pairs.length) return null
   const same = pairs.filter(({ p, j }) => p.col === j.col)
-  const dir = same.filter(({ p, j }) => Math.sign(p.score) === Math.sign(j.score)).length
+  // 標題沒標明方向(0 分)不算不一致;標題有方向時,要和事實同向(事實 0 分而標題有方向,算不一致)
+  const dir = same.filter(({ p, j }) => p.score === 0 || Math.sign(p.score) === Math.sign(j.score)).length
   // 分布相似度:把(政黨欄,分數)當格子,比較兩邊各格子的點數,取重疊比例
   const cell = (x: Point) => `${x.col}|${x.score}`
   const hm = new Map<string, number>()
@@ -280,6 +281,9 @@ const SHORT_VERDICT: Record<string, string> = {
   對國民黨相關事件較負面: '報導國民黨較負面',
   看不出明顯差異: '無明顯差異',
 }
+
+/** 方向一致達這個比例才上綠色 */
+const DIR_GOOD = 0.75
 
 function ToneTable() {
   const points = useMemo(() => buildPoints(), [])
@@ -336,17 +340,10 @@ function ToneTable() {
     return { background: `color-mix(in srgb, #e8590c ${Math.round(25 + t * 55)}%, transparent)`, fontWeight: 700 }
   }
   /** 判斷標籤:可重複;有任一標籤就不再顯示「對誰較負面」或「看不出明顯差異」 */
-  const topThree = (vals: number[]) => {
-    const v = [...vals].sort((a, b) => b - a)
-    return v.length ? v[Math.min(2, v.length - 1)] : Infinity
-  }
-  const withC = rows.filter((r) => r.c && r.c.n >= MIN_N)
-  const simTop = topThree(withC.map((r) => r.c!.overlap))
-  const dirTop = topThree(withC.map((r) => r.c!.dir))
   const tagsOf = (r: (typeof rows)[number]) => {
     const t: string[] = []
-    if (r.verdict === '看不出明顯差異' && r.c && r.c.n >= MIN_N && r.c.dir >= dirLow) t.push('敘事中立')
-    if (r.c && r.c.n >= MIN_N && r.c.overlap >= simTop && r.c.dir >= dirTop) t.push('與事實相符度高')
+    if (r.verdict === '看不出明顯差異' && r.c && r.c.n >= MIN_N && r.c.dir >= DIR_GOOD) t.push('敘事中立')
+    if (r.c && r.c.n >= MIN_N && r.c.overlap > 0.75) t.push('與事實相符度高')
     if (usable(r.di) && usable(r.ki) && r.di.avg < 0.7 && r.ki.avg < 0.7) t.push('情緒用詞較少')
     return t
   }
@@ -367,7 +364,7 @@ function ToneTable() {
   }
   const pool = rows.filter((r) => r.c && r.c.n >= MIN_N)
   const simLow = median(pool.map((r) => r.c!.overlap))
-  const dirLow = median(pool.map((r) => r.c!.dir))
+  const dirLow = DIR_GOOD
   const simMax = Math.max(simLow, ...pool.map((r) => r.c!.overlap))
   const dirMax = Math.max(dirLow, ...pool.map((r) => r.c!.dir))
   const good = (v: number, n: number, low: number, top: number): CSSProperties => {
@@ -393,7 +390,7 @@ function ToneTable() {
               <th colSpan={3} title="點選看用字激烈度頁"><a className="cov-link" href="#intensity">平均用字激烈度</a></th>
               <th rowSpan={2} className="cov-gap" aria-hidden="true" />
               <th rowSpan={2} title="把(政黨欄,分數)當格子,比較該媒體與事實分析在各格的點數重疊比例,100% 為完全相同">分布相似度</th>
-              <th rowSpan={2} title="與事實分析在同一政黨欄的事件中,方向一致的比例:事實有正負時,標題的正負要相同;事實為 0 分時不應有方向,標題也要是 0 分才算一致。">方向一致</th>
+              <th rowSpan={2} title="與事實分析在同一政黨欄的事件中,方向一致的比例:標題沒標明方向(平鋪直敘)不算不一致;標題有正負方向時,要和事實判斷同向;事實為 0 分而標題帶正負,算不一致。">方向一致</th>
               <th rowSpan={2}>結論</th>
             </tr>
             <tr>
@@ -439,7 +436,7 @@ function ToneTable() {
         <span className="cov-key" style={{ background: 'color-mix(in srgb, #7048e8 60%, transparent)' }} />兩黨落差大(越深落差越大,落差為國民黨減民進黨)
         <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 15%, transparent)' }} />
         <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 45%, transparent)' }} />
-        <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 70%, transparent)' }} />與事實分析較一致(綠色):分布相似度、方向一致各自為全表最高二分之一,數值越高顏色越深
+        <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 70%, transparent)' }} />與事實分析較一致(綠色):分布相似度為全表最高二分之一、方向一致達 75% 以上,數值越高顏色越深
         <span className="cov-key cov-key-muted" />灰字:該格少於 {MIN_N} 則,不參與強調。
       </p>
     </div>
@@ -868,7 +865,7 @@ export function CoveragePage() {
               <li><a className="cov-link" href="#intensity">用字激烈度</a>是標題用字有多激烈,數值越高越激烈,不分正面或負面。</li>
               <SummaryExample />
               <li><b>分布相似度</b>是媒體給各政黨的分數分布,和事實判斷的分數分布有多少重疊;100% 代表完全相同。比的是整體分布,不是逐則對照。</li>
-              <li><b>方向一致</b>是同一政黨的事件中,標題的正負方向和事實判斷相同的比例;事實判斷為 0 分時,標題也要是 0 分才算相同。</li>
+              <li><b>方向一致</b>是同一政黨的事件中,標題方向沒有和事實判斷相反的比例。標題沒標明方向(平鋪直敘)不算不一致;事實判斷為 0 分而標題帶了正負,則算不一致。</li>
             </ul>
           </div>
           <ToneTable />
@@ -884,7 +881,7 @@ export function CoveragePage() {
             <li>報導的點:這則標題的寫法讓觀眾對某個政黨欄產生多大的正面或負面印象,−3 到 +3。與事實對錯無關。</li>
             <li>標題平鋪直敘就是 0;只有用字帶引導(如「慘了」「挨轟」「捷報」「打臉」)才給分。標題可把矛頭轉向另一陣營,那一點就畫在另一欄。</li>
             <li>星形(事實分析):只看事件本身。有官方認定、當事人承認或判決才給負分;只有質疑、當事人否認、尚無結論,給 0。</li>
-            <li>方向一致:只比同一政黨欄的事件。事實分析有正負時,標題的正負要相同;事實分析為 0 分(尚無認定)時不應有方向,標題也要是 0 分才算一致。綜合成一個比例。</li>
+            <li>方向一致:只比同一政黨欄的事件。標題沒標明方向(0 分)不算不一致;標題有正負方向時,要和事實分析同向;事實分析為 0 分(尚無認定)而標題帶了正負,算不一致。綜合成一個比例。</li>
             <li>主詞不是該政黨的事件(被害、被攻擊、不起訴、駁回、互批)不算該黨負面。</li>
             <li>分數由查核團隊逐則判定,可能有誤。</li>
             <li>
