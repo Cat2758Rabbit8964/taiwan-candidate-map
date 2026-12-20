@@ -284,6 +284,8 @@ const SHORT_VERDICT: Record<string, string> = {
 
 /** 方向一致達這個比例才上綠色 */
 const DIR_GOOD = 0.75
+/** 與事實分析比較(分布相似度、方向一致、與事實相符度高)至少要有的對照則數 */
+const FACT_MIN_N = 50
 
 function ToneTable() {
   const points = useMemo(() => buildPoints(), [])
@@ -342,8 +344,8 @@ function ToneTable() {
   /** 判斷標籤:可重複;有任一標籤就不再顯示「對誰較負面」或「看不出明顯差異」 */
   const tagsOf = (r: (typeof rows)[number]) => {
     const t: string[] = []
-    if (r.verdict === '看不出明顯差異' && r.c && r.c.n >= MIN_N && r.c.dir >= DIR_GOOD) t.push('敘事中立')
-    if (r.c && r.c.n >= MIN_N && r.c.overlap > 0.75) t.push('與事實相符度高')
+    if (r.verdict === '看不出明顯差異' && r.c && r.c.n >= FACT_MIN_N && r.c.dir >= DIR_GOOD) t.push('敘事中立')
+    if (r.c && r.c.n >= FACT_MIN_N && r.c.overlap > 0.75) t.push('與事實相符度高')
     if (usable(r.di) && usable(r.ki) && r.di.avg < 0.7 && r.ki.avg < 0.7) t.push('情緒用詞較少')
     return t
   }
@@ -362,13 +364,13 @@ function ToneTable() {
     const m = v.length / 2
     return v.length % 2 ? v[Math.floor(m)] : (v[m - 1] + v[m]) / 2
   }
-  const pool = rows.filter((r) => r.c && r.c.n >= MIN_N)
+  const pool = rows.filter((r) => r.c && r.c.n >= FACT_MIN_N)
   const simLow = median(pool.map((r) => r.c!.overlap))
   const dirLow = DIR_GOOD
   const simMax = Math.max(simLow, ...pool.map((r) => r.c!.overlap))
   const dirMax = Math.max(dirLow, ...pool.map((r) => r.c!.dir))
   const good = (v: number, n: number, low: number, top: number): CSSProperties => {
-    if (n < MIN_N) return { color: 'var(--muted)' }
+    if (n < FACT_MIN_N) return { color: 'var(--muted)' }
     if (v < low) return {}
     const t = top <= low ? 1 : (v - low) / (top - low)
     return { background: `color-mix(in srgb, #2f9e44 ${Math.round(15 + t * 55)}%, transparent)` }
@@ -436,8 +438,8 @@ function ToneTable() {
         <span className="cov-key" style={{ background: 'color-mix(in srgb, #7048e8 60%, transparent)' }} />兩黨落差大(越深落差越大,落差為國民黨減民進黨)
         <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 15%, transparent)' }} />
         <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 45%, transparent)' }} />
-        <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 70%, transparent)' }} />與事實分析較一致(綠色):分布相似度為全表最高二分之一、方向一致達 75% 以上,數值越高顏色越深
-        <span className="cov-key cov-key-muted" />灰字:該格少於 {MIN_N} 則,不參與強調。
+        <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 70%, transparent)' }} />與事實分析較一致(綠色):分布相似度為全表最高二分之一、方向一致達 75% 以上、與事實分析對照至少 50 則,數值越高顏色越深
+        <span className="cov-key cov-key-muted" />灰字:該格少於 {MIN_N} 則(與事實分析的比較少於 {FACT_MIN_N} 則),不參與強調。
       </p>
     </div>
   )
