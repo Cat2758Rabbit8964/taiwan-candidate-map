@@ -284,6 +284,8 @@ const SHORT_VERDICT: Record<string, string> = {
 
 /** 方向一致達這個比例才上綠色 */
 const DIR_GOOD = 0.75
+/** 平均情緒值表:某媒體在某政黨欄的報導不超過這個則數,該格灰字、不上色,則數後標「樣本偏少」 */
+const EMO_FEW = 20
 /** 與事實分析比較(分布相似度、方向一致、與事實相符度高)至少要有的對照則數 */
 const FACT_MIN_N = 50
 
@@ -323,8 +325,11 @@ function ToneTable() {
     return v[Math.floor(i)] + (v[Math.ceil(i)] - v[Math.floor(i)]) * (i - Math.floor(i))
   }
   /** 只強調「特別」的格子:平均標題印象分最低四分之一標紅,用字激烈度最高四分之一標橘;越極端顏色越深 */
-  const avgVals = rows.flatMap((r) => [r.d, r.k]).filter(usable).map((x) => x.avg)
-  const intVals = rows.flatMap((r) => [r.di, r.ki]).filter(usable).map((x) => x.avg)
+  /** 報導總則數不到 FACT_MIN_N 的媒體:整行灰字,不參與全表門檻,結論只標「樣本數偏低不評論」 */
+  const small = (r: (typeof rows)[number]) => r.n < FACT_MIN_N
+  const big = rows.filter((r) => !small(r))
+  const avgVals = big.flatMap((r) => [r.d, r.k]).filter(usable).map((x) => x.avg)
+  const intVals = big.flatMap((r) => [r.di, r.ki]).filter(usable).map((x) => x.avg)
   const lowQ = quantile(avgVals, 0.25)
   const lowMin = Math.min(...avgVals)
   const highQ = quantile(intVals, 0.75)
@@ -349,12 +354,12 @@ function ToneTable() {
     if (usable(r.di) && usable(r.ki) && r.di.avg < 0.7 && r.ki.avg < 0.7) t.push('情緒用詞較少')
     return t
   }
-  /** 該黨欄的用字激烈度落在全表最高四分之一(表中橘色格)時,另加「語氣較強」標籤,不取代其他結論 */
+  /** 該黨欄的用字激烈度落在全表最高四分之一(表中橘色格),且比另一黨高出 0.15 以上(兩黨差不多就不標)時,另加「語氣較強」標籤,不取代其他結論 */
   const hotOf = (r: (typeof rows)[number]) =>
-    ([['民進黨', r.di], ['國民黨', r.ki]] as const)
-      .filter(([, x]) => usable(x) && x.avg >= highQ)
+    ([['民進黨', r.di, r.ki], ['國民黨', r.ki, r.di]] as const)
+      .filter(([, x, other]) => usable(x) && x.avg >= highQ && (!usable(other) || x.avg - other.avg >= 0.15))
       .map(([party]) => `對${party}語氣較強`)
-  const gaps = rows.map((r) => (usable(r.d) && usable(r.k) ? { a: r.k.avg - r.d.avg, i: r.ki.avg - r.di.avg } : null))
+  const gaps = rows.map((r) => (!small(r) && usable(r.d) && usable(r.k) ? { a: r.k.avg - r.d.avg, i: r.ki.avg - r.di.avg } : null))
   const maxA = Math.max(0.0001, ...gaps.map((x) => (x ? Math.abs(x.a) : 0)))
   const maxI = Math.max(0.0001, ...gaps.map((x) => (x ? Math.abs(x.i) : 0)))
   /** 一致性較好的數值上綠色:全表(則數足夠的媒體)最高的二分之一才上色,從中位數到最高值逐步加深;則數少於 MIN_N 的不上色 */
@@ -364,7 +369,7 @@ function ToneTable() {
     const m = v.length / 2
     return v.length % 2 ? v[Math.floor(m)] : (v[m - 1] + v[m]) / 2
   }
-  const pool = rows.filter((r) => r.c && r.c.n >= FACT_MIN_N)
+  const pool = big.filter((r) => r.c && r.c.n >= FACT_MIN_N)
   const simLow = median(pool.map((r) => r.c!.overlap))
   const dirLow = DIR_GOOD
   const simMax = Math.max(simLow, ...pool.map((r) => r.c!.overlap))
@@ -403,28 +408,31 @@ function ToneTable() {
           <tbody>
             {rows.map((r, i) => {
               const gp = gaps[i]
+              const lo = small(r)
+              const G: CSSProperties = { color: 'var(--muted)' }
+              const st = (x: CSSProperties | undefined) => (lo ? G : x)
               return (
                 <tr key={r.o}>
-                  <td>{r.o}</td><td>{r.n}</td>
+                  <td style={st(undefined)}>{r.o}</td><td style={st(undefined)}>{r.n}</td>
                   <td className="cov-gap" aria-hidden="true" />
-                  <td style={redCell(r.d)}>{f(r.d)}</td>
-                  <td style={redCell(r.k)}>{f(r.k)}</td>
-                  <td style={gp ? purple(gp.a, maxA) : { color: 'var(--muted)' }}>{gp ? sgn(gp.a) : '—'}</td>
+                  <td style={st(redCell(r.d))}>{f(r.d)}</td>
+                  <td style={st(redCell(r.k))}>{f(r.k)}</td>
+                  <td style={st(gp ? purple(gp.a, maxA) : G)}>{gp ? sgn(gp.a) : '—'}</td>
                   <td className="cov-gap" aria-hidden="true" />
-                  <td style={orangeCell(r.di)}>{g(r.di)}</td>
-                  <td style={orangeCell(r.ki)}>{g(r.ki)}</td>
-                  <td style={gp ? purple(gp.i, maxI) : { color: 'var(--muted)' }}>{gp ? sgn(gp.i) : '—'}</td>
+                  <td style={st(orangeCell(r.di))}>{g(r.di)}</td>
+                  <td style={st(orangeCell(r.ki))}>{g(r.ki)}</td>
+                  <td style={st(gp ? purple(gp.i, maxI) : G)}>{gp ? sgn(gp.i) : '—'}</td>
                   <td className="cov-gap" aria-hidden="true" />
-                  <td style={r.c ? good(r.c.overlap, r.c.n, simLow, simMax) : undefined}>{r.c ? `${pct(r.c.overlap)}(${r.c.n})` : '—'}</td>
-                  <td style={r.c ? good(r.c.dir, r.c.n, dirLow, dirMax) : undefined}>{r.c ? pct(r.c.dir) : '—'}</td>
+                  <td style={st(r.c ? good(r.c.overlap, r.c.n, simLow, simMax) : undefined)}>{r.c ? `${pct(r.c.overlap)}(${r.c.n})` : '—'}</td>
+                  <td style={st(r.c ? good(r.c.dir, r.c.n, dirLow, dirMax) : undefined)}>{r.c ? pct(r.c.dir) : '—'}</td>
                   <td>
-                    {(() => {
+                    {lo ? <span className="cov-chip" style={G}>樣本數偏低不評論</span> : (() => {
                       const t = tagsOf(r)
                       return t.length
                         ? t.map((x) => <span key={x} className="cov-chip cov-chip-good">{x}</span>)
                         : <span className={`cov-chip${r.verdict.startsWith('對') ? ' cov-chip-neg' : ''}`}>{SHORT_VERDICT[r.verdict] ?? r.verdict}</span>
                     })()}
-                    {hotOf(r).map((x) => <span key={x} className="cov-chip cov-chip-hot">{x}</span>)}
+                    {!lo && hotOf(r).map((x) => <span key={x} className="cov-chip cov-chip-hot">{x}</span>)}
                   </td>
                 </tr>
               )
@@ -439,7 +447,7 @@ function ToneTable() {
         <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 15%, transparent)' }} />
         <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 45%, transparent)' }} />
         <span className="cov-key" style={{ background: 'color-mix(in srgb, #2f9e44 70%, transparent)' }} />與事實分析較一致(綠色):分布相似度為全表最高二分之一、方向一致達 75% 以上、與事實分析對照至少 50 則,數值越高顏色越深
-        <span className="cov-key cov-key-muted" />灰字:該格少於 {MIN_N} 則(與事實分析的比較少於 {FACT_MIN_N} 則),不參與強調。
+        <span className="cov-key cov-key-muted" />灰字:該格少於 {MIN_N} 則(與事實分析的比較少於 {FACT_MIN_N} 則),不參與強調;整行灰字是報導總則數少於 {FACT_MIN_N} 則的媒體,結論只標「樣本數偏低不評論」。
       </p>
     </div>
   )
@@ -659,7 +667,7 @@ function IntensityTable() {
     xs.length ? { n: xs.length, avg: xs.reduce((a, x) => a + x.score, 0) / xs.length, mid: xs.filter((x) => x.score >= 2).length / xs.length } : null
   const outlets = OUTLETS.filter((o) => rows.some((x) => x.r.outlet === o))
   /** 兩種數值各用自己的色相,並以實際最小到最大拉開色階(最深約 80%) */
-  const all = outlets.flatMap((o) => ICOLS.map((c) => cell(rows.filter((x) => x.r.outlet === o && x.r.column === c)))).filter((c): c is NonNullable<ReturnType<typeof cell>> => !!c)
+  const all = outlets.flatMap((o) => ICOLS.map((c) => cell(rows.filter((x) => x.r.outlet === o && x.r.column === c)))).filter((c): c is NonNullable<ReturnType<typeof cell>> => !!c && c.n > EMO_FEW)
   const range = (f: (c: NonNullable<ReturnType<typeof cell>>) => number) => {
     const v = all.map(f)
     return { lo: Math.min(...v), hi: Math.max(...v) }
@@ -669,12 +677,13 @@ function IntensityTable() {
   const shade = (v: number, r: { lo: number; hi: number }, hue: string) => ({
     background: `color-mix(in srgb, ${hue} ${Math.round(((v - r.lo) / (r.hi - r.lo || 1)) * 80)}%, transparent)`,
   })
-  const show = (c: ReturnType<typeof cell>) =>
+  const GREY = { color: 'var(--muted)' }
+  const show = (c: ReturnType<typeof cell>, mark: boolean) =>
     c ? (
       <>
-        <td style={shade(c.avg, rAvg, '#e8590c')}>{c.avg.toFixed(2)}</td>
-        <td style={shade(c.mid, rMid, '#1c7ed6')}>{Math.round(c.mid * 100)}%</td>
-        <td className="cov-n">{c.n}</td>
+        <td style={mark && c.n <= EMO_FEW ? GREY : shade(c.avg, rAvg, '#e8590c')}>{c.avg.toFixed(2)}</td>
+        <td style={mark && c.n <= EMO_FEW ? GREY : shade(c.mid, rMid, '#1c7ed6')}>{Math.round(c.mid * 100)}%</td>
+        <td className="cov-n" style={mark && c.n <= EMO_FEW ? GREY : undefined}>{c.n}{mark && c.n <= EMO_FEW ? '(樣本偏少)' : ''}</td>
       </>
     ) : (
       <><td>—</td><td>—</td><td className="cov-n">0</td></>
@@ -684,12 +693,14 @@ function IntensityTable() {
     const v = cell(xs.filter((x) => (ICOLS as readonly string[]).includes(x.r.column)))
     return !!v && v.n >= 5 && v.avg < 0.7
   }
-  const line = (label: string, xs: typeof rows, mark = true) => (
-    <tr key={label}>
-      <td className={mark && calm(xs) ? 'cov-calm' : undefined}>{label}</td>
-      {ICOLS.map((c) => <Fragment key={c}>{show(cell(xs.filter((x) => x.r.column === c)))}</Fragment>)}
-    </tr>
-  )
+  const line = (label: string, xs: typeof rows, mark = true) => {
+    return (
+      <tr key={label}>
+        <td className={mark && calm(xs) ? 'cov-calm' : undefined}>{label}</td>
+        {ICOLS.map((c) => <Fragment key={c}>{show(cell(xs.filter((x) => x.r.column === c)), mark)}</Fragment>)}
+      </tr>
+    )
+  }
   return (
     <div className="cov-scroll">
       <table className="cov-table cov-itable">
