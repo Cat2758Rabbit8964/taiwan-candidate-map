@@ -715,6 +715,48 @@ function IntensityTable() {
   )
 }
 
+/** 各家媒體三黨報導合計的平均情緒值(用字激烈度),長條由小到大 */
+function EmotionBars() {
+  const bars = useMemo(() => {
+    const cols = ICOLS as readonly string[]
+    return OUTLETS.map((o) => {
+      const xs = REPORTS.filter((r) => r.outlet === o && cols.includes(r.column)).map((r) => intensityOf(r.title).score)
+      return { o, n: xs.length, avg: xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0 }
+    })
+      .filter((b) => b.n > 0)
+      .sort((a, b) => a.avg - b.avg)
+  }, [])
+  const W = 720, H = 300, L = 54, R = 16, T = 24, B = 44
+  const max = 3
+  const step = (W - L - R) / bars.length
+  const bw = Math.min(56, step * 0.62)
+  const y = (v: number) => T + (H - T - B) * (1 - v / max)
+  return (
+    <div className="cov-wrap-small">
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="各家媒體平均情緒值長條圖,由小到大排列">
+        {[0, 1, 2, 3].map((t) => (
+          <g key={t}>
+            <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="#e3e6ea" />
+            <text x={L - 8} y={y(t) + 4} textAnchor="end" fontSize="12" fill="#666">{t}</text>
+          </g>
+        ))}
+        <text x={L - 8} y={T - 10} textAnchor="end" fontSize="12" fill="#666">平均情緒值</text>
+        {bars.map((b, i) => {
+          const cx = L + step * (i + 0.5)
+          return (
+            <g key={b.o}>
+              <title>{`${b.o}:平均 ${b.avg.toFixed(2)}(${b.n} 則)`}</title>
+              <rect x={cx - bw / 2} y={y(b.avg)} width={bw} height={y(0) - y(b.avg)} fill="#e8590c" rx="2" />
+              <text x={cx} y={y(b.avg) - 6} textAnchor="middle" fontSize="12" fill="#333">{b.avg.toFixed(2)}</text>
+              <text x={cx} y={H - B + 18} textAnchor="middle" fontSize="12" fill="#333">{b.o}</text>
+            </g>
+          )
+        })}
+      </svg>
+    </div>
+  )
+}
+
 /** 有用到「事實分析」的分頁,在圖表下方附上聲明 */
 function Disclaimer() {
   return (
@@ -834,6 +876,7 @@ export function CoveragePage() {
               <EmotionExamples />
             </ul>
           </div>
+          <EmotionBars />
           <IntensityTable />
         </section>
         </>
