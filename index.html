@@ -107,6 +107,7 @@ summary{font-family:var(--kai);letter-spacing:.1em}
 .topbar .homebtn{pointer-events:auto;background:var(--bg)}
 .homebtn{font:inherit;font-size:.9rem;font-weight:600;color:var(--mute);background:transparent;border:1px solid var(--line);border-radius:999px;padding:0 14px;min-height:36px;cursor:pointer}
 .homebtn:hover{color:var(--accent);border-color:var(--accent)}
+a.homebtn{display:inline-flex;align-items:center;text-decoration:none;margin-left:6px;pointer-events:auto;background:var(--bg)}
 dialog#leave{border:1px solid var(--line);border-radius:3px;background:var(--card);color:var(--ink);max-width:min(380px,calc(100% - 32px));padding:20px;box-shadow:0 0 0 4px var(--card),0 0 0 5px var(--line),0 16px 40px -12px rgba(0,0,0,.5)}
 dialog#leave::backdrop{background:rgba(20,16,10,.55)}
 dialog#leave h2{margin:0 0 8px;font-size:1.1rem;color:var(--accent)}
@@ -121,7 +122,7 @@ dialog#leave p{margin:0 0 16px}
 </style>
 </head>
 <body>
-<div class="topbar"><button type="button" class="homebtn" id="homebtn">← 回到貓貓冊店</button></div>
+<div class="topbar"><button type="button" class="homebtn" id="homebtn">← 回到貓貓冊店</button> <a class="homebtn" href="media.html">媒體立場分析</a></div>
 <main id="app" aria-live="polite"></main>
 <dialog id="leave" aria-labelledby="leave-t">
 <form method="dialog">
